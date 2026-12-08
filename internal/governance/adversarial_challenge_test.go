@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -43,13 +43,13 @@ func TestAdversarial_PushRules_LifecycleIdempotency(t *testing.T) {
 					CommitMessageRegex:         `^(feat|fix|docs|chore|refactor)\([a-z-]+\):\s.+`,
 					CommitMessageNegativeRegex: `(?i)wip|do not merge|fixup!`,
 					FileNameRegex:              `(\.pem|\.key|\.id_rsa|\.pfx)$`,
-					MaxFileSize:                gogitlab.Ptr(int64(25)),
-					CommitCommitterCheck:       gogitlab.Ptr(true),
-					MemberCheck:                gogitlab.Ptr(true),
-					PreventSecrets:             gogitlab.Ptr(true),
-					DenyDeleteTag:              gogitlab.Ptr(true),
-					RejectUnsignedCommits:      gogitlab.Ptr(true),
-					RejectNonDCOCommits:        gogitlab.Ptr(true),
+					MaxFileSize:                new(int64(25)),
+					CommitCommitterCheck:       new(true),
+					MemberCheck:                new(true),
+					PreventSecrets:             new(true),
+					DenyDeleteTag:              new(true),
+					RejectUnsignedCommits:      new(true),
+					RejectNonDCOCommits:        new(true),
 				},
 			},
 		}
@@ -92,13 +92,13 @@ func TestAdversarial_PushRules_LifecycleIdempotency(t *testing.T) {
 					CommitMessageRegex:         `^(feat|fix|docs|chore|refactor)\([a-z-]+\):\s.+`,
 					CommitMessageNegativeRegex: `(?i)wip|do not merge|fixup!`,
 					FileNameRegex:              `(\.pem|\.key|\.id_rsa|\.pfx)$`,
-					MaxFileSize:                gogitlab.Ptr(int64(100)), // Changed 25 -> 100
-					CommitCommitterCheck:       gogitlab.Ptr(true),
-					MemberCheck:                gogitlab.Ptr(true),
-					PreventSecrets:             gogitlab.Ptr(false), // Changed true -> false
-					DenyDeleteTag:              gogitlab.Ptr(true),
-					RejectUnsignedCommits:      gogitlab.Ptr(true),
-					RejectNonDCOCommits:        gogitlab.Ptr(true),
+					MaxFileSize:                new(int64(100)), // Changed 25 -> 100
+					CommitCommitterCheck:       new(true),
+					MemberCheck:                new(true),
+					PreventSecrets:             new(false), // Changed true -> false
+					DenyDeleteTag:              new(true),
+					RejectUnsignedCommits:      new(true),
+					RejectNonDCOCommits:        new(true),
 				},
 			},
 		}
@@ -132,8 +132,8 @@ func TestAdversarial_PushRules_LifecycleIdempotency(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex:      `@infra\.example\.com$`,
-					PreventSecrets:        gogitlab.Ptr(true),
-					RejectUnsignedCommits: gogitlab.Ptr(true),
+					PreventSecrets:        new(true),
+					RejectUnsignedCommits: new(true),
 				},
 			},
 		}
@@ -159,8 +159,8 @@ func TestAdversarial_PushRules_LifecycleIdempotency(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex:      `@infra\.example\.com$`,
-					PreventSecrets:        gogitlab.Ptr(true),
-					RejectUnsignedCommits: gogitlab.Ptr(false), // changed
+					PreventSecrets:        new(true),
+					RejectUnsignedCommits: new(false), // changed
 				},
 			},
 		}
@@ -209,8 +209,8 @@ func TestAdversarial_ProtectedBranches_WildcardsAndPermissions(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 30}, // Developer
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(true),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(true),
 					},
 					{
 						Name: "release/*",
@@ -221,8 +221,8 @@ func TestAdversarial_ProtectedBranches_WildcardsAndPermissions(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 40},
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(true),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(true),
 					},
 					{
 						Name: "hotfix/v*.*",
@@ -232,8 +232,8 @@ func TestAdversarial_ProtectedBranches_WildcardsAndPermissions(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 40},
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(false),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(false),
 					},
 				},
 			},
@@ -273,8 +273,8 @@ func TestAdversarial_ProtectedBranches_WildcardsAndPermissions(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 40},
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(true), // Changed false -> true
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(true), // Changed false -> true
 					},
 				},
 			},
@@ -306,8 +306,8 @@ func TestAdversarial_ProtectedBranches_WildcardsAndPermissions(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 40},
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(true),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(true),
 					},
 				},
 			},
@@ -354,29 +354,29 @@ func TestAdversarial_Variables_ScopedCollisionsRedactionAndPruning(t *testing.T)
 						Key:              "DATABASE_URL",
 						Value:            "postgres://default:pass@localhost:5432/db",
 						EnvironmentScope: "*",
-						Protected:        gogitlab.Ptr(true),
-						Masked:           gogitlab.Ptr(false),
+						Protected:        new(true),
+						Masked:           new(false),
 					},
 					{
 						Key:              "DATABASE_URL",
 						Value:            "postgres://prod-admin:supersecret@prod-rds:5432/proddb",
 						EnvironmentScope: "production",
-						Protected:        gogitlab.Ptr(true),
-						Masked:           gogitlab.Ptr(false),
+						Protected:        new(true),
+						Masked:           new(false),
 					},
 					{
 						Key:              "DATABASE_URL",
 						Value:            "postgres://stage-user:stagepass@stage-rds:5432/stagedb",
 						EnvironmentScope: "staging",
-						Protected:        gogitlab.Ptr(false),
-						Masked:           gogitlab.Ptr(false),
+						Protected:        new(false),
+						Masked:           new(false),
 					},
 					{
 						Key:              "DATABASE_URL",
 						Value:            "postgres://review:pass@review-k8s:5432/reviewdb",
 						EnvironmentScope: "review/*",
-						Protected:        gogitlab.Ptr(false),
-						Masked:           gogitlab.Ptr(false),
+						Protected:        new(false),
+						Masked:           new(false),
 					},
 				},
 			},
@@ -431,20 +431,20 @@ func TestAdversarial_Variables_ScopedCollisionsRedactionAndPruning(t *testing.T)
 						Key:              "API_SECRET_TOKEN",
 						Value:            "ghp_999999999999999999999999",
 						EnvironmentScope: "*",
-						Masked:           gogitlab.Ptr(true),
-						Protected:        gogitlab.Ptr(true),
+						Masked:           new(true),
+						Protected:        new(true),
 					},
 					{
 						Key:              "DEPLOYMENT_PASSWORD",
 						Value:            "SuperDuperSecretPass123!",
 						EnvironmentScope: "production",
-						Masked:           gogitlab.Ptr(true),
+						Masked:           new(true),
 					},
 					{
 						Key:              "PUBLIC_APP_TITLE",
 						Value:            "My Awesome Platform",
 						EnvironmentScope: "*",
-						Masked:           gogitlab.Ptr(false),
+						Masked:           new(false),
 					},
 				},
 			},
@@ -489,7 +489,7 @@ func TestAdversarial_Variables_ScopedCollisionsRedactionAndPruning(t *testing.T)
 						Key:              "DATABASE_URL",
 						Value:            "postgres://prod-admin:supersecret@prod-rds:5432/proddb",
 						EnvironmentScope: "production",
-						Protected:        gogitlab.Ptr(true),
+						Protected:        new(true),
 					},
 				},
 			},
@@ -605,12 +605,12 @@ func TestAdversarial_ApprovalRules_CachingAndBooleans(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				ApprovalRules: &config.ApprovalRulesConfig{
 					Settings: &config.ApprovalSettingsConfig{
-						AllowAuthorApproval:                         gogitlab.Ptr(true),
-						AllowCommitterApproval:                      gogitlab.Ptr(false), // Inverted in GitLab API
-						AllowOverridesToApproverListPerMergeRequest: gogitlab.Ptr(false), // Inverted
-						RetainApprovalsOnPush:                       gogitlab.Ptr(true),  // Inverted
-						SelectiveCodeOwnerRemovals:                  gogitlab.Ptr(true),
-						RequirePasswordToApprove:                    gogitlab.Ptr(false),
+						AllowAuthorApproval:                         new(true),
+						AllowCommitterApproval:                      new(false), // Inverted in GitLab API
+						AllowOverridesToApproverListPerMergeRequest: new(false), // Inverted
+						RetainApprovalsOnPush:                       new(true),  // Inverted
+						SelectiveCodeOwnerRemovals:                  new(true),
+						RequirePasswordToApprove:                    new(false),
 					},
 					Rules: []config.ApprovalRuleConfig{
 						{
@@ -625,7 +625,7 @@ func TestAdversarial_ApprovalRules_CachingAndBooleans(t *testing.T) {
 							UserUsernames:     []string{"admin"},
 						},
 					},
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 				},
 			},
 		}
@@ -706,14 +706,14 @@ func TestAdversarial_ProjectSettings_And_PipelineRetention(t *testing.T) {
 					DefaultBranch:                             "main",
 					SquashOption:                              "always",
 					MergeMethod:                               "rebase_merge",
-					OnlyAllowMergeIfPipelineSucceeds:          gogitlab.Ptr(true),
-					AllowMergeOnSkippedPipeline:               gogitlab.Ptr(false),
-					OnlyAllowMergeIfAllDiscussionsAreResolved: gogitlab.Ptr(true),
-					RemoveSourceBranchAfterMerge:              gogitlab.Ptr(true),
-					KeepLatestArtifact:                        gogitlab.Ptr(true),
-					PrintingMergeRequestLinkEnabled:           gogitlab.Ptr(true),
+					OnlyAllowMergeIfPipelineSucceeds:          new(true),
+					AllowMergeOnSkippedPipeline:               new(false),
+					OnlyAllowMergeIfAllDiscussionsAreResolved: new(true),
+					RemoveSourceBranchAfterMerge:              new(true),
+					KeepLatestArtifact:                        new(true),
+					PrintingMergeRequestLinkEnabled:           new(true),
 					AutoCancelPendingPipelines:                "enabled",
-					AutoDevopsEnabled:                         gogitlab.Ptr(false),
+					AutoDevopsEnabled:                         new(false),
 				},
 			},
 		}
@@ -761,7 +761,7 @@ func TestAdversarial_OperationsRegistry_HighConcurrencyAndOrdering(t *testing.T)
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@example\.com$`,
-					PreventSecrets:   gogitlab.Ptr(true),
+					PreventSecrets:   new(true),
 				},
 				ProtectedBranches: []config.ProtectedBranchRuleConfig{
 					{
@@ -779,7 +779,7 @@ func TestAdversarial_OperationsRegistry_HighConcurrencyAndOrdering(t *testing.T)
 						Key:              "CONCURRENT_VAR",
 						Value:            "secret_pass_123",
 						EnvironmentScope: "*",
-						Masked:           gogitlab.Ptr(true),
+						Masked:           new(true),
 					},
 				},
 				PipelineRetention: &config.PipelineRetentionConfig{

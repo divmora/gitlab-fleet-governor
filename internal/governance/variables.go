@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -205,12 +205,12 @@ func (r *VariablesReconciler) Apply(ctx context.Context, client gitlab.GitLabCli
 
 		if !found {
 			createOpts := &gogitlab.CreateProjectVariableOptions{
-				Key:              gogitlab.Ptr(decl.Key),
-				Value:            gogitlab.Ptr(decl.Value),
-				EnvironmentScope: gogitlab.Ptr(scope),
+				Key:              new(decl.Key),
+				Value:            new(decl.Value),
+				EnvironmentScope: new(scope),
 			}
 			if decl.VariableType != "" {
-				createOpts.VariableType = gogitlab.Ptr(gogitlab.VariableTypeValue(decl.VariableType))
+				createOpts.VariableType = new(gogitlab.VariableTypeValue(decl.VariableType))
 			}
 			if decl.Protected != nil {
 				createOpts.Protected = decl.Protected
@@ -222,7 +222,7 @@ func (r *VariablesReconciler) Apply(ctx context.Context, client gitlab.GitLabCli
 				createOpts.Raw = decl.Raw
 			}
 			if decl.Description != "" {
-				createOpts.Description = gogitlab.Ptr(decl.Description)
+				createOpts.Description = new(decl.Description)
 			}
 
 			_, _, err := client.Variables().CreateProjectVariable(project.ID, createOpts, gogitlab.WithContext(ctx))
@@ -233,13 +233,13 @@ func (r *VariablesReconciler) Apply(ctx context.Context, client gitlab.GitLabCli
 		} else {
 			matchedKeys[cKey] = true
 			updateOpts := &gogitlab.UpdateProjectVariableOptions{
-				Value: gogitlab.Ptr(decl.Value),
+				Value: new(decl.Value),
 				Filter: &gogitlab.VariableFilter{
 					EnvironmentScope: scope,
 				},
 			}
 			if decl.VariableType != "" {
-				updateOpts.VariableType = gogitlab.Ptr(gogitlab.VariableTypeValue(decl.VariableType))
+				updateOpts.VariableType = new(gogitlab.VariableTypeValue(decl.VariableType))
 			}
 			if decl.Protected != nil {
 				updateOpts.Protected = decl.Protected
@@ -251,7 +251,7 @@ func (r *VariablesReconciler) Apply(ctx context.Context, client gitlab.GitLabCli
 				updateOpts.Raw = decl.Raw
 			}
 			if decl.Description != "" {
-				updateOpts.Description = gogitlab.Ptr(decl.Description)
+				updateOpts.Description = new(decl.Description)
 			}
 
 			_, _, err := client.Variables().UpdateProjectVariable(project.ID, decl.Key, updateOpts, gogitlab.WithContext(ctx))
@@ -416,12 +416,12 @@ func (r *VariablesReconciler) ApplyGroup(ctx context.Context, client gitlab.GitL
 
 		if !found {
 			createOpts := &gogitlab.CreateGroupVariableOptions{
-				Key:              gogitlab.Ptr(decl.Key),
-				Value:            gogitlab.Ptr(decl.Value),
-				EnvironmentScope: gogitlab.Ptr(scope),
+				Key:              new(decl.Key),
+				Value:            new(decl.Value),
+				EnvironmentScope: new(scope),
 			}
 			if decl.VariableType != "" {
-				createOpts.VariableType = gogitlab.Ptr(gogitlab.VariableTypeValue(decl.VariableType))
+				createOpts.VariableType = new(gogitlab.VariableTypeValue(decl.VariableType))
 			}
 			if decl.Protected != nil {
 				createOpts.Protected = decl.Protected
@@ -433,7 +433,7 @@ func (r *VariablesReconciler) ApplyGroup(ctx context.Context, client gitlab.GitL
 				createOpts.Raw = decl.Raw
 			}
 			if decl.Description != "" {
-				createOpts.Description = gogitlab.Ptr(decl.Description)
+				createOpts.Description = new(decl.Description)
 			}
 
 			_, _, err := client.Variables().CreateGroupVariable(group.ID, createOpts, gogitlab.WithContext(ctx))
@@ -444,11 +444,11 @@ func (r *VariablesReconciler) ApplyGroup(ctx context.Context, client gitlab.GitL
 		} else {
 			matchedKeys[cKey] = true
 			updateOpts := &gogitlab.UpdateGroupVariableOptions{
-				Value:            gogitlab.Ptr(decl.Value),
-				EnvironmentScope: gogitlab.Ptr(scope),
+				Value:            new(decl.Value),
+				EnvironmentScope: new(scope),
 			}
 			if decl.VariableType != "" {
-				updateOpts.VariableType = gogitlab.Ptr(gogitlab.VariableTypeValue(decl.VariableType))
+				updateOpts.VariableType = new(gogitlab.VariableTypeValue(decl.VariableType))
 			}
 			if decl.Protected != nil {
 				updateOpts.Protected = decl.Protected
@@ -460,7 +460,7 @@ func (r *VariablesReconciler) ApplyGroup(ctx context.Context, client gitlab.GitL
 				updateOpts.Raw = decl.Raw
 			}
 			if decl.Description != "" {
-				updateOpts.Description = gogitlab.Ptr(decl.Description)
+				updateOpts.Description = new(decl.Description)
 			}
 
 			_, _, err := client.Variables().UpdateGroupVariable(group.ID, decl.Key, updateOpts, gogitlab.WithContext(ctx))

@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -21,10 +20,10 @@ import (
 func twoInstancePolicy(a, b *mockserver.MockGitLabServer, dryRun bool) *config.PolicyConfig {
 	cfg := &config.PolicyConfig{
 		Version:  "v1",
-		Settings: config.SettingsConfig{DryRun: gogitlab.Ptr(dryRun), Concurrency: 2},
+		Settings: config.SettingsConfig{DryRun: new(dryRun), Concurrency: 2},
 		Targets: config.TargetSelectors{GroupSelector: &config.GroupSelector{
 			GroupIDsInclude: []int64{10},
-			Recursive:       gogitlab.Ptr(false),
+			Recursive:       new(false),
 		}},
 		Instances: []config.InstanceConfig{
 			{Name: "alpha", GitLabSettingsConfig: config.GitLabSettingsConfig{BaseURL: a.BaseURL(), Token: "mock-token"}},

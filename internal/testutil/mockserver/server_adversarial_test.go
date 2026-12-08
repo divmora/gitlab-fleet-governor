@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/testutil/mockserver"
 )
@@ -123,8 +123,8 @@ func TestMockGitLabServer_URLEncodedPathWithNamespaceComprehensive(t *testing.T)
 	t.Run("PushRules by URL-encoded path", func(t *testing.T) {
 		// Create push rule using path
 		pr, resp, err := client.Projects.AddProjectPushRule(deepPath, &gitlab.AddProjectPushRuleOptions{
-			AuthorEmailRegex: gitlab.Ptr(`@org-alpha\.com$`),
-			PreventSecrets:   gitlab.Ptr(true),
+			AuthorEmailRegex: new(`@org-alpha\.com$`),
+			PreventSecrets:   new(true),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -141,8 +141,8 @@ func TestMockGitLabServer_URLEncodedPathWithNamespaceComprehensive(t *testing.T)
 		branchName := "feature/SOC2-1234/audit-hardening"
 
 		pb, resp, err := client.ProtectedBranches.ProtectRepositoryBranches(deepPath, &gitlab.ProtectRepositoryBranchesOptions{
-			Name:                      gitlab.Ptr(branchName),
-			CodeOwnerApprovalRequired: gitlab.Ptr(true),
+			Name:                      new(branchName),
+			CodeOwnerApprovalRequired: new(true),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -166,9 +166,9 @@ func TestMockGitLabServer_URLEncodedPathWithNamespaceComprehensive(t *testing.T)
 		envScope := "production/us-east-1"
 
 		v, resp, err := client.ProjectVariables.CreateVariable(deepPath, &gitlab.CreateProjectVariableOptions{
-			Key:              gitlab.Ptr(key),
-			Value:            gitlab.Ptr("secret-val-123"),
-			EnvironmentScope: gitlab.Ptr(envScope),
+			Key:              new(key),
+			Value:            new("secret-val-123"),
+			EnvironmentScope: new(envScope),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -272,18 +272,18 @@ func TestMockGitLabServer_ConcurrentStressStateSafety(t *testing.T) {
 
 				// 3. Mutate project via API
 				_, _, _ = client.Projects.EditProject(projID, &gitlab.EditProjectOptions{
-					DefaultBranch: gitlab.Ptr("main"),
+					DefaultBranch: new("main"),
 				})
 
 				// 4. Push rules
 				_, _, _ = client.Projects.AddProjectPushRule(projID, &gitlab.AddProjectPushRuleOptions{
-					PreventSecrets: gitlab.Ptr(true),
+					PreventSecrets: new(true),
 				})
 				_, _, _ = client.Projects.GetProjectPushRules(projID)
 
 				// 5. Protected branches
 				_, _, _ = client.ProtectedBranches.ProtectRepositoryBranches(projID, &gitlab.ProtectRepositoryBranchesOptions{
-					Name: gitlab.Ptr("main"),
+					Name: new("main"),
 				})
 				_, _, _ = client.ProtectedBranches.ListProtectedBranches(projID, nil)
 

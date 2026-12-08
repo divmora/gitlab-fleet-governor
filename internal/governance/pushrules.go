@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -260,19 +260,19 @@ func (r *PushRulesReconciler) buildGroupUpdateDiff(live *gogitlab.GroupPushRules
 func (r *PushRulesReconciler) toAddProjectOptions(cfg *config.PushRulesConfig) *gogitlab.AddProjectPushRuleOptions {
 	opt := &gogitlab.AddProjectPushRuleOptions{}
 	if cfg.AuthorEmailRegex != "" {
-		opt.AuthorEmailRegex = gogitlab.Ptr(cfg.AuthorEmailRegex)
+		opt.AuthorEmailRegex = new(cfg.AuthorEmailRegex)
 	}
 	if cfg.BranchNameRegex != "" {
-		opt.BranchNameRegex = gogitlab.Ptr(cfg.BranchNameRegex)
+		opt.BranchNameRegex = new(cfg.BranchNameRegex)
 	}
 	if cfg.CommitMessageRegex != "" {
-		opt.CommitMessageRegex = gogitlab.Ptr(cfg.CommitMessageRegex)
+		opt.CommitMessageRegex = new(cfg.CommitMessageRegex)
 	}
 	if cfg.CommitMessageNegativeRegex != "" {
-		opt.CommitMessageNegativeRegex = gogitlab.Ptr(cfg.CommitMessageNegativeRegex)
+		opt.CommitMessageNegativeRegex = new(cfg.CommitMessageNegativeRegex)
 	}
 	if cfg.FileNameRegex != "" {
-		opt.FileNameRegex = gogitlab.Ptr(cfg.FileNameRegex)
+		opt.FileNameRegex = new(cfg.FileNameRegex)
 	}
 	if cfg.MaxFileSize != nil {
 		opt.MaxFileSize = cfg.MaxFileSize
@@ -301,19 +301,19 @@ func (r *PushRulesReconciler) toAddProjectOptions(cfg *config.PushRulesConfig) *
 func (r *PushRulesReconciler) toEditProjectOptions(cfg *config.PushRulesConfig) *gogitlab.EditProjectPushRuleOptions {
 	opt := &gogitlab.EditProjectPushRuleOptions{}
 	if cfg.AuthorEmailRegex != "" {
-		opt.AuthorEmailRegex = gogitlab.Ptr(cfg.AuthorEmailRegex)
+		opt.AuthorEmailRegex = new(cfg.AuthorEmailRegex)
 	}
 	if cfg.BranchNameRegex != "" {
-		opt.BranchNameRegex = gogitlab.Ptr(cfg.BranchNameRegex)
+		opt.BranchNameRegex = new(cfg.BranchNameRegex)
 	}
 	if cfg.CommitMessageRegex != "" {
-		opt.CommitMessageRegex = gogitlab.Ptr(cfg.CommitMessageRegex)
+		opt.CommitMessageRegex = new(cfg.CommitMessageRegex)
 	}
 	if cfg.CommitMessageNegativeRegex != "" {
-		opt.CommitMessageNegativeRegex = gogitlab.Ptr(cfg.CommitMessageNegativeRegex)
+		opt.CommitMessageNegativeRegex = new(cfg.CommitMessageNegativeRegex)
 	}
 	if cfg.FileNameRegex != "" {
-		opt.FileNameRegex = gogitlab.Ptr(cfg.FileNameRegex)
+		opt.FileNameRegex = new(cfg.FileNameRegex)
 	}
 	if cfg.MaxFileSize != nil {
 		opt.MaxFileSize = cfg.MaxFileSize
@@ -342,19 +342,19 @@ func (r *PushRulesReconciler) toEditProjectOptions(cfg *config.PushRulesConfig) 
 func (r *PushRulesReconciler) toAddGroupOptions(cfg *config.PushRulesConfig) *gogitlab.AddGroupPushRuleOptions {
 	opt := &gogitlab.AddGroupPushRuleOptions{}
 	if cfg.AuthorEmailRegex != "" {
-		opt.AuthorEmailRegex = gogitlab.Ptr(cfg.AuthorEmailRegex)
+		opt.AuthorEmailRegex = new(cfg.AuthorEmailRegex)
 	}
 	if cfg.BranchNameRegex != "" {
-		opt.BranchNameRegex = gogitlab.Ptr(cfg.BranchNameRegex)
+		opt.BranchNameRegex = new(cfg.BranchNameRegex)
 	}
 	if cfg.CommitMessageRegex != "" {
-		opt.CommitMessageRegex = gogitlab.Ptr(cfg.CommitMessageRegex)
+		opt.CommitMessageRegex = new(cfg.CommitMessageRegex)
 	}
 	if cfg.CommitMessageNegativeRegex != "" {
-		opt.CommitMessageNegativeRegex = gogitlab.Ptr(cfg.CommitMessageNegativeRegex)
+		opt.CommitMessageNegativeRegex = new(cfg.CommitMessageNegativeRegex)
 	}
 	if cfg.FileNameRegex != "" {
-		opt.FileNameRegex = gogitlab.Ptr(cfg.FileNameRegex)
+		opt.FileNameRegex = new(cfg.FileNameRegex)
 	}
 	if cfg.MaxFileSize != nil {
 		opt.MaxFileSize = cfg.MaxFileSize
@@ -383,19 +383,19 @@ func (r *PushRulesReconciler) toAddGroupOptions(cfg *config.PushRulesConfig) *go
 func (r *PushRulesReconciler) toEditGroupOptions(cfg *config.PushRulesConfig) *gogitlab.EditGroupPushRuleOptions {
 	opt := &gogitlab.EditGroupPushRuleOptions{}
 	if cfg.AuthorEmailRegex != "" {
-		opt.AuthorEmailRegex = gogitlab.Ptr(cfg.AuthorEmailRegex)
+		opt.AuthorEmailRegex = new(cfg.AuthorEmailRegex)
 	}
 	if cfg.BranchNameRegex != "" {
-		opt.BranchNameRegex = gogitlab.Ptr(cfg.BranchNameRegex)
+		opt.BranchNameRegex = new(cfg.BranchNameRegex)
 	}
 	if cfg.CommitMessageRegex != "" {
-		opt.CommitMessageRegex = gogitlab.Ptr(cfg.CommitMessageRegex)
+		opt.CommitMessageRegex = new(cfg.CommitMessageRegex)
 	}
 	if cfg.CommitMessageNegativeRegex != "" {
-		opt.CommitMessageNegativeRegex = gogitlab.Ptr(cfg.CommitMessageNegativeRegex)
+		opt.CommitMessageNegativeRegex = new(cfg.CommitMessageNegativeRegex)
 	}
 	if cfg.FileNameRegex != "" {
-		opt.FileNameRegex = gogitlab.Ptr(cfg.FileNameRegex)
+		opt.FileNameRegex = new(cfg.FileNameRegex)
 	}
 	if cfg.MaxFileSize != nil {
 		opt.MaxFileSize = cfg.MaxFileSize

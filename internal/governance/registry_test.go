@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -78,7 +78,7 @@ func TestOperationsRegistry(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@example\.com$`,
-					PreventSecrets:   gogitlab.Ptr(true),
+					PreventSecrets:   new(true),
 				},
 				ProjectSettings: &config.ProjectSettingsConfig{
 					SquashOption: "always",
@@ -110,7 +110,7 @@ func TestOperationsRegistry(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@example\.com$`,
-					PreventSecrets:   gogitlab.Ptr(true),
+					PreventSecrets:   new(true),
 				},
 				Variables: []config.VariableConfig{
 					{

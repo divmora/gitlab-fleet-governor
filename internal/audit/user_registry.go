@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
 )
@@ -120,7 +120,7 @@ func (r *UserRegistry) Resolve(ctx context.Context, userID int64) *UserInfo {
 
 	// Fetch from GitLab API if client is available
 	if r.client != nil {
-		user, resp, err := r.client.Users().GetUser(userID, gitlab.GetUsersOptions{}, gitlab.WithContext(ctx))
+		user, resp, err := r.client.Users().GetUser(userID, &gitlab.GetUserOptions{}, gitlab.WithContext(ctx))
 		if err == nil && user != nil && resp != nil && resp.StatusCode == 200 {
 			return r.Register(user.ID, user.Username, user.Name, user.Email, user.State, user.WebURL, "")
 		}

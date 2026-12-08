@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -78,9 +78,9 @@ func (r *RepositoryFilesReconciler) Plan(ctx context.Context, client gitlab.GitL
 			if enforcement == "merge_request" {
 				featureBranch := fmt.Sprintf("governance/sync-%s", slugifyPath(cleanPath))
 				mrs, _, listErr := client.MergeRequests().ListProjectMergeRequests(project.ID, &gogitlab.ListProjectMergeRequestsOptions{
-					SourceBranch: gogitlab.Ptr(featureBranch),
-					TargetBranch: gogitlab.Ptr(targetBranch),
-					State:        gogitlab.Ptr("opened"),
+					SourceBranch: new(featureBranch),
+					TargetBranch: new(targetBranch),
+					State:        new("opened"),
 				}, gogitlab.WithContext(ctx))
 				if listErr != nil {
 					return nil, fmt.Errorf("failed to list merge requests for branch %s: %w", featureBranch, listErr)
@@ -194,9 +194,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 			if !fileExists {
 				builder.AddField("content", nil, summarizeSnippet(desiredContent), ActionCreate)
 				opt := &gogitlab.CreateFileOptions{
-					Branch:        gogitlab.Ptr(targetBranch),
-					Content:       gogitlab.Ptr(desiredContent),
-					CommitMessage: gogitlab.Ptr(commitMsg),
+					Branch:        new(targetBranch),
+					Content:       new(desiredContent),
+					CommitMessage: new(commitMsg),
 				}
 				_, resp, createErr := client.RepositoryFiles().CreateFile(project.ID, cleanPath, opt, gogitlab.WithContext(ctx))
 				if createErr != nil {
@@ -210,9 +210,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 			} else {
 				builder.AddField("content", summarizeSnippet(existingContent), summarizeSnippet(desiredContent), ActionUpdate)
 				opt := &gogitlab.UpdateFileOptions{
-					Branch:        gogitlab.Ptr(targetBranch),
-					Content:       gogitlab.Ptr(desiredContent),
-					CommitMessage: gogitlab.Ptr(commitMsg),
+					Branch:        new(targetBranch),
+					Content:       new(desiredContent),
+					CommitMessage: new(commitMsg),
 				}
 				_, resp, updateErr := client.RepositoryFiles().UpdateFile(project.ID, cleanPath, opt, gogitlab.WithContext(ctx))
 				if updateErr != nil {
@@ -232,9 +232,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 
 			// Check for existing open Merge Request
 			mrs, _, listErr := client.MergeRequests().ListProjectMergeRequests(project.ID, &gogitlab.ListProjectMergeRequestsOptions{
-				SourceBranch: gogitlab.Ptr(featureBranch),
-				TargetBranch: gogitlab.Ptr(targetBranch),
-				State:        gogitlab.Ptr("opened"),
+				SourceBranch: new(featureBranch),
+				TargetBranch: new(targetBranch),
+				State:        new("opened"),
 			}, gogitlab.WithContext(ctx))
 			if listErr != nil {
 				return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to list merge requests for branch %s: %w", featureBranch, listErr), start), listErr
@@ -257,9 +257,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 					builder.AddField("content", nil, summarizeSnippet(desiredContent), ActionCreate)
 					diffs = append(diffs, builder.Build(fmt.Sprintf("file:%s (MR !%d)", cleanPath, mrs[0].IID), ActionCreate))
 					_, _, createErr := client.RepositoryFiles().CreateFile(project.ID, cleanPath, &gogitlab.CreateFileOptions{
-						Branch:        gogitlab.Ptr(featureBranch),
-						Content:       gogitlab.Ptr(desiredContent),
-						CommitMessage: gogitlab.Ptr(commitMsg),
+						Branch:        new(featureBranch),
+						Content:       new(desiredContent),
+						CommitMessage: new(commitMsg),
 					}, gogitlab.WithContext(ctx))
 					if createErr != nil {
 						return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to create file on feature branch %s: %w", featureBranch, createErr), start), createErr
@@ -268,9 +268,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 					builder.AddField("content", summarizeSnippet(featContent), summarizeSnippet(desiredContent), ActionUpdate)
 					diffs = append(diffs, builder.Build(fmt.Sprintf("file:%s (MR !%d)", cleanPath, mrs[0].IID), ActionUpdate))
 					_, _, updateErr := client.RepositoryFiles().UpdateFile(project.ID, cleanPath, &gogitlab.UpdateFileOptions{
-						Branch:        gogitlab.Ptr(featureBranch),
-						Content:       gogitlab.Ptr(desiredContent),
-						CommitMessage: gogitlab.Ptr(commitMsg),
+						Branch:        new(featureBranch),
+						Content:       new(desiredContent),
+						CommitMessage: new(commitMsg),
 					}, gogitlab.WithContext(ctx))
 					if updateErr != nil {
 						return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to update file on feature branch %s: %w", featureBranch, updateErr), start), updateErr
@@ -286,8 +286,8 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 			_, _, branchErr := client.Branches().GetBranch(project.ID, featureBranch, gogitlab.WithContext(ctx))
 			if branchErr != nil {
 				_, _, createBranchErr := client.Branches().CreateBranch(project.ID, &gogitlab.CreateBranchOptions{
-					Branch: gogitlab.Ptr(featureBranch),
-					Ref:    gogitlab.Ptr(targetBranch),
+					Branch: new(featureBranch),
+					Ref:    new(targetBranch),
 				}, gogitlab.WithContext(ctx))
 				if createBranchErr != nil {
 					return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to create feature branch %s: %w", featureBranch, createBranchErr), start), createBranchErr
@@ -306,9 +306,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 				builder.AddField("content", nil, summarizeSnippet(desiredContent), ActionCreate)
 				diffs = append(diffs, builder.Build(fmt.Sprintf("file:%s", cleanPath), ActionCreate))
 				_, _, createErr := client.RepositoryFiles().CreateFile(project.ID, cleanPath, &gogitlab.CreateFileOptions{
-					Branch:        gogitlab.Ptr(featureBranch),
-					Content:       gogitlab.Ptr(desiredContent),
-					CommitMessage: gogitlab.Ptr(commitMsg),
+					Branch:        new(featureBranch),
+					Content:       new(desiredContent),
+					CommitMessage: new(commitMsg),
 				}, gogitlab.WithContext(ctx))
 				if createErr != nil {
 					return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to create file on feature branch %s: %w", featureBranch, createErr), start), createErr
@@ -317,9 +317,9 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 				builder.AddField("content", summarizeSnippet(featContent), summarizeSnippet(desiredContent), ActionUpdate)
 				diffs = append(diffs, builder.Build(fmt.Sprintf("file:%s", cleanPath), ActionUpdate))
 				_, _, updateErr := client.RepositoryFiles().UpdateFile(project.ID, cleanPath, &gogitlab.UpdateFileOptions{
-					Branch:        gogitlab.Ptr(featureBranch),
-					Content:       gogitlab.Ptr(desiredContent),
-					CommitMessage: gogitlab.Ptr(commitMsg),
+					Branch:        new(featureBranch),
+					Content:       new(desiredContent),
+					CommitMessage: new(commitMsg),
 				}, gogitlab.WithContext(ctx))
 				if updateErr != nil {
 					return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, overallAction, StatusFailed, diffs, fmt.Errorf("failed to update file on feature branch %s: %w", featureBranch, updateErr), start), updateErr
@@ -343,10 +343,10 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 			}
 
 			mrOpt := &gogitlab.CreateMergeRequestOptions{
-				SourceBranch: gogitlab.Ptr(featureBranch),
-				TargetBranch: gogitlab.Ptr(targetBranch),
-				Title:        gogitlab.Ptr(mrTitle),
-				Labels:       gogitlab.Ptr(gogitlab.LabelOptions(mrLabels)),
+				SourceBranch: new(featureBranch),
+				TargetBranch: new(targetBranch),
+				Title:        new(mrTitle),
+				Labels:       new(gogitlab.LabelOptions(mrLabels)),
 			}
 
 			mr, _, createMRErr := client.MergeRequests().CreateMergeRequest(project.ID, mrOpt, gogitlab.WithContext(ctx))
@@ -356,7 +356,7 @@ func (r *RepositoryFilesReconciler) Apply(ctx context.Context, client gitlab.Git
 
 			if fileCfg.AutoMerge != nil && *fileCfg.AutoMerge && mr != nil {
 				acceptOpt := autoMergeAcceptOptions(true)
-				acceptOpt.ShouldRemoveSourceBranch = gogitlab.Ptr(true)
+				acceptOpt.ShouldRemoveSourceBranch = new(true)
 				_, _, acceptErr := client.MergeRequests().AcceptMergeRequest(project.ID, mr.IID, acceptOpt, gogitlab.WithContext(ctx))
 				if acceptErr != nil {
 					slog.Warn("Failed to configure auto-merge on merge request", "mr", mr.IID, "project", project.PathWithNamespace, "error", acceptErr)
@@ -383,7 +383,7 @@ func (r *RepositoryFilesReconciler) ApplyGroup(ctx context.Context, client gitla
 }
 
 func fetchFileContent(ctx context.Context, client gitlab.GitLabClient, projectID int64, path, ref string) (string, bool, error) {
-	raw, resp, err := client.RepositoryFiles().GetRawFile(projectID, path, &gogitlab.GetRawFileOptions{Ref: gogitlab.Ptr(ref)}, gogitlab.WithContext(ctx))
+	raw, resp, err := client.RepositoryFiles().GetRawFile(projectID, path, &gogitlab.GetRawFileOptions{Ref: new(ref)}, gogitlab.WithContext(ctx))
 	if err != nil {
 		if resp != nil && resp.StatusCode == 404 {
 			return "", false, nil

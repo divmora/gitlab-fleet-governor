@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -125,7 +125,7 @@ func TestBranchMergesReconciler(t *testing.T) {
 						SourceBranch: "feature-clean",
 						TargetBranch: "main-clean",
 						Title:        "Merge feature-clean into main-clean",
-						AutoMerge:    gogitlab.Ptr(true),
+						AutoMerge:    new(true),
 					},
 				},
 			},
@@ -161,7 +161,7 @@ func TestBranchMergesReconciler(t *testing.T) {
 						SourceBranch: "feature-conflict",
 						TargetBranch: "main-conflict",
 						Title:        "Merge feature-conflict into main-conflict",
-						AutoMerge:    gogitlab.Ptr(true),
+						AutoMerge:    new(true),
 					},
 				},
 			},
@@ -203,7 +203,7 @@ func TestBranchMergesReconciler(t *testing.T) {
 					{
 						SourceBranch: "feature-manual",
 						TargetBranch: "main-manual",
-						AutoMerge:    gogitlab.Ptr(false),
+						AutoMerge:    new(false),
 					},
 				},
 			},

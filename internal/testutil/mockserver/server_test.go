@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/testutil/mockserver"
 )
@@ -44,8 +44,8 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 	t.Run("Projects.EditProject", func(t *testing.T) {
 		opt := &gitlab.EditProjectOptions{
-			DefaultBranch: gitlab.Ptr("develop"),
-			SquashOption:  gitlab.Ptr(gitlab.SquashOptionAlways),
+			DefaultBranch: new("develop"),
+			SquashOption:  new(gitlab.SquashOptionAlways),
 		}
 		p, resp, err := client.Projects.EditProject(101, opt)
 		require.NoError(t, err)
@@ -68,7 +68,7 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 		// Add push rule to 102
 		newPR, resp, err := client.Projects.AddProjectPushRule(102, &gitlab.AddProjectPushRuleOptions{
-			AuthorEmailRegex: gitlab.Ptr(`@example\.org$`),
+			AuthorEmailRegex: new(`@example\.org$`),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -84,7 +84,7 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 		// Protect a new branch
 		newBranch, resp, err := client.ProtectedBranches.ProtectRepositoryBranches(101, &gitlab.ProtectRepositoryBranchesOptions{
-			Name: gitlab.Ptr("release/*"),
+			Name: new("release/*"),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -105,8 +105,8 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 		// Create approval rule
 		newRule, resp, err := client.Projects.CreateProjectApprovalRule(101, &gitlab.CreateProjectLevelRuleOptions{
-			Name:              gitlab.Ptr("Architecture Review"),
-			ApprovalsRequired: gitlab.Ptr(int64(2)),
+			Name:              new("Architecture Review"),
+			ApprovalsRequired: new(int64(2)),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -128,8 +128,8 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 		// Create project variable
 		newVar, resp, err := client.ProjectVariables.CreateVariable(101, &gitlab.CreateProjectVariableOptions{
-			Key:   gitlab.Ptr("DATABASE_URL"),
-			Value: gitlab.Ptr("postgres://localhost:5432"),
+			Key:   new("DATABASE_URL"),
+			Value: new("postgres://localhost:5432"),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -200,14 +200,14 @@ func TestMockGitLabServer_EndpointsComprehensive(t *testing.T) {
 
 	t.Run("Users", func(t *testing.T) {
 		users, resp, err := client.Users.ListUsers(&gitlab.ListUsersOptions{
-			Username: gitlab.Ptr("bob"),
+			Username: new("bob"),
 		})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		require.Len(t, users, 1)
 		assert.Equal(t, int64(2), users[0].ID)
 
-		user, resp, err := client.Users.GetUser(1, gitlab.GetUsersOptions{})
+		user, resp, err := client.Users.GetUser(1, &gitlab.GetUserOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Equal(t, "alice", user.Username)

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -262,7 +262,7 @@ func (t *BFSGroupTraverser) resolveRoots(ctx context.Context, selector *config.G
 	// No explicit includes: fetch all top-level groups on the instance
 	opt := &gitlab.ListGroupsOptions{
 		ListOptions:  gitlab.ListOptions{PerPage: 100, Page: 1},
-		TopLevelOnly: gitlab.Ptr(true),
+		TopLevelOnly: new(true),
 	}
 
 	for {

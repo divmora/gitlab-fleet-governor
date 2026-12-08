@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -107,7 +107,7 @@ func (r *GroupSettingsReconciler) diff(live *gogitlab.Group, d *config.GroupSett
 
 	if fd := CompareString("visibility", string(live.Visibility), d.Visibility); fd != nil {
 		b.Add(fd)
-		opts.Visibility = gogitlab.Ptr(gogitlab.VisibilityValue(d.Visibility))
+		opts.Visibility = new(gogitlab.VisibilityValue(d.Visibility))
 	}
 	if fd := CompareBoolPtr("require_two_factor_authentication", live.RequireTwoFactorAuth, d.RequireTwoFactorAuth); fd != nil {
 		b.Add(fd)
@@ -119,11 +119,11 @@ func (r *GroupSettingsReconciler) diff(live *gogitlab.Group, d *config.GroupSett
 	}
 	if fd := CompareString("project_creation_level", string(live.ProjectCreationLevel), d.ProjectCreationLevel); fd != nil {
 		b.Add(fd)
-		opts.ProjectCreationLevel = gogitlab.Ptr(gogitlab.ProjectCreationLevelValue(d.ProjectCreationLevel))
+		opts.ProjectCreationLevel = new(gogitlab.ProjectCreationLevelValue(d.ProjectCreationLevel))
 	}
 	if fd := CompareString("subgroup_creation_level", string(live.SubGroupCreationLevel), d.SubGroupCreationLevel); fd != nil {
 		b.Add(fd)
-		opts.SubGroupCreationLevel = gogitlab.Ptr(gogitlab.SubGroupCreationLevelValue(d.SubGroupCreationLevel))
+		opts.SubGroupCreationLevel = new(gogitlab.SubGroupCreationLevelValue(d.SubGroupCreationLevel))
 	}
 
 	for _, f := range []struct {
@@ -148,13 +148,13 @@ func (r *GroupSettingsReconciler) diff(live *gogitlab.Group, d *config.GroupSett
 	if d.IPRestrictionRanges != nil {
 		if fd := CompareStringSlice("ip_restriction_ranges", splitList(live.IPRestrictionRanges), normaliseList(*d.IPRestrictionRanges)); fd != nil {
 			b.Add(fd)
-			opts.IPRestrictionRanges = gogitlab.Ptr(strings.Join(normaliseList(*d.IPRestrictionRanges), ","))
+			opts.IPRestrictionRanges = new(strings.Join(normaliseList(*d.IPRestrictionRanges), ","))
 		}
 	}
 	if d.AllowedEmailDomains != nil {
 		if fd := CompareStringSlice("allowed_email_domains", splitList(live.AllowedEmailDomainsList), normaliseList(*d.AllowedEmailDomains)); fd != nil {
 			b.Add(fd)
-			opts.AllowedEmailDomainsList = gogitlab.Ptr(strings.Join(normaliseList(*d.AllowedEmailDomains), ","))
+			opts.AllowedEmailDomainsList = new(strings.Join(normaliseList(*d.AllowedEmailDomains), ","))
 		}
 	}
 
@@ -217,10 +217,10 @@ func (r *GroupSettingsReconciler) branchProtectionDiff(b *DiffBuilder, live *gog
 		CodeOwnerApprovalRequired: d.CodeOwnerApprovalRequired,
 	}
 	if d.AllowedToPush != nil {
-		opts.AllowedToPush = gogitlab.Ptr(toGroupAccessLevels(*d.AllowedToPush))
+		opts.AllowedToPush = toGroupAccessLevels(*d.AllowedToPush)
 	}
 	if d.AllowedToMerge != nil {
-		opts.AllowedToMerge = gogitlab.Ptr(toGroupAccessLevels(*d.AllowedToMerge))
+		opts.AllowedToMerge = toGroupAccessLevels(*d.AllowedToMerge)
 	}
 	return opts
 }
@@ -239,7 +239,7 @@ func accessLevels(in []*gogitlab.GroupAccessLevel) []int {
 func toGroupAccessLevels(levels []int) []*gogitlab.GroupAccessLevel {
 	out := make([]*gogitlab.GroupAccessLevel, 0, len(levels))
 	for _, l := range levels {
-		out = append(out, &gogitlab.GroupAccessLevel{AccessLevel: gogitlab.Ptr(gogitlab.AccessLevelValue(l))})
+		out = append(out, &gogitlab.GroupAccessLevel{AccessLevel: new(gogitlab.AccessLevelValue(l))})
 	}
 	return out
 }

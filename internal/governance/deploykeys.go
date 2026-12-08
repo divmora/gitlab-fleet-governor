@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -130,7 +130,7 @@ func (r *DeployKeysReconciler) plan(ctx context.Context, client gitlab.GitLabCli
 			b.AddField("can_push", nil, wantPush, ActionCreate)
 			diffs = append(diffs, b.Build(resource, ActionCreate))
 			steps = append(steps, deployKeyStep{action: ActionCreate, title: want.Title, add: &gogitlab.AddDeployKeyOptions{
-				Title: gogitlab.Ptr(want.Title), Key: gogitlab.Ptr(strings.TrimSpace(want.Key)), CanPush: gogitlab.Ptr(wantPush),
+				Title: new(want.Title), Key: new(strings.TrimSpace(want.Key)), CanPush: new(wantPush),
 			}})
 			continue
 		}
@@ -139,7 +139,7 @@ func (r *DeployKeysReconciler) plan(ctx context.Context, client gitlab.GitLabCli
 			b := NewDiffBuilder()
 			b.AddField("can_push", key.CanPush, wantPush, ActionUpdate)
 			diffs = append(diffs, b.Build(resource, ActionUpdate))
-			steps = append(steps, deployKeyStep{action: ActionUpdate, title: want.Title, keyID: key.ID, push: gogitlab.Ptr(wantPush)})
+			steps = append(steps, deployKeyStep{action: ActionUpdate, title: want.Title, keyID: key.ID, push: new(wantPush)})
 		}
 		if f := r.ageFinding(key, d); f != nil {
 			diffs = append(diffs, *f)
@@ -166,7 +166,7 @@ func (r *DeployKeysReconciler) plan(ctx context.Context, client gitlab.GitLabCli
 			b.AddField("can_push", true, false, ActionUpdate)
 			b.SetDetails("unlisted deploy keys must be read-only")
 			diffs = append(diffs, b.Build(resource, ActionUpdate))
-			steps = append(steps, deployKeyStep{action: ActionUpdate, title: key.Title, keyID: key.ID, push: gogitlab.Ptr(false)})
+			steps = append(steps, deployKeyStep{action: ActionUpdate, title: key.Title, keyID: key.ID, push: new(false)})
 		}
 		if f := r.ageFinding(key, d); f != nil {
 			diffs = append(diffs, *f)

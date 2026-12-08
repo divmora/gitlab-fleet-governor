@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -64,9 +64,9 @@ func TestMembersReconciler(t *testing.T) {
 		cfg := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				Members: &config.MembersConfig{
-					MaxAccessLevel:    gogitlab.Ptr(40),
-					EnforceExpiresAt:  gogitlab.Ptr(true),
-					MaxExpirationDays: gogitlab.Ptr(90),
+					MaxAccessLevel:    new(40),
+					EnforceExpiresAt:  new(true),
+					MaxExpirationDays: new(90),
 					DeniedMembers:     []string{"malicious_actor"},
 				},
 			},

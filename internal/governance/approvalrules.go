@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -45,7 +45,7 @@ func (r *CachingResolver) ResolveUsername(ctx context.Context, client gitlab.Git
 	r.mu.RUnlock()
 
 	users, _, err := client.Users().ListUsers(&gogitlab.ListUsersOptions{
-		Username: gogitlab.Ptr(cleanUser),
+		Username: new(cleanUser),
 	}, gogitlab.WithContext(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("failed to lookup user '%s': %w", cleanUser, err)
@@ -287,7 +287,7 @@ func (r *ApprovalRulesReconciler) Apply(ctx context.Context, client gitlab.GitLa
 			hasSettingChange = true
 		}
 		if effSettings.RequirePasswordToApprove != nil {
-			changeOpts.RequirePasswordToApprove = effSettings.RequirePasswordToApprove
+			changeOpts.RequirePasswordToApprove = effSettings.RequirePasswordToApprove //nolint:staticcheck // SA1019: kept for compatibility with older GitLab versions.
 			hasSettingChange = true
 		}
 
@@ -326,8 +326,8 @@ func (r *ApprovalRulesReconciler) Apply(ctx context.Context, client gitlab.GitLa
 
 		if !found {
 			createOpts := &gogitlab.CreateProjectLevelRuleOptions{
-				Name:              gogitlab.Ptr(ruleCfg.Name),
-				ApprovalsRequired: gogitlab.Ptr(ruleCfg.ApprovalsRequired),
+				Name:              new(ruleCfg.Name),
+				ApprovalsRequired: new(ruleCfg.ApprovalsRequired),
 				UserIDs:           &userIDs,
 				GroupIDs:          &groupIDs,
 			}
@@ -335,7 +335,7 @@ func (r *ApprovalRulesReconciler) Apply(ctx context.Context, client gitlab.GitLa
 				createOpts.ProtectedBranchIDs = &ruleCfg.ProtectedBranchIDs
 			}
 			if ruleCfg.RuleType != "" {
-				createOpts.RuleType = gogitlab.Ptr(ruleCfg.RuleType)
+				createOpts.RuleType = new(ruleCfg.RuleType)
 			}
 			_, _, err := client.ApprovalRules().CreateProjectApprovalRule(project.ID, createOpts, gogitlab.WithContext(ctx))
 			if err != nil {
@@ -345,8 +345,8 @@ func (r *ApprovalRulesReconciler) Apply(ctx context.Context, client gitlab.GitLa
 		} else {
 			matchedLiveRuleIDs[existingRule.ID] = true
 			updateOpts := &gogitlab.UpdateProjectLevelRuleOptions{
-				Name:              gogitlab.Ptr(ruleCfg.Name),
-				ApprovalsRequired: gogitlab.Ptr(ruleCfg.ApprovalsRequired),
+				Name:              new(ruleCfg.Name),
+				ApprovalsRequired: new(ruleCfg.ApprovalsRequired),
 				UserIDs:           &userIDs,
 				GroupIDs:          &groupIDs,
 			}
@@ -477,7 +477,7 @@ func (r *ApprovalRulesReconciler) diffApprovalSettings(desired *config.ApprovalS
 	if desired.SelectiveCodeOwnerRemovals != nil && live.SelectiveCodeOwnerRemovals != *desired.SelectiveCodeOwnerRemovals {
 		builder.AddField("selective_code_owner_removals", live.SelectiveCodeOwnerRemovals, *desired.SelectiveCodeOwnerRemovals, ActionUpdate)
 	}
-	if desired.RequirePasswordToApprove != nil && live.RequirePasswordToApprove != *desired.RequirePasswordToApprove {
+	if desired.RequirePasswordToApprove != nil && live.RequirePasswordToApprove != *desired.RequirePasswordToApprove { //nolint:staticcheck // SA1019: kept for compatibility with older GitLab versions.
 		builder.AddField("require_password_to_approve", live.RequirePasswordToApprove, *desired.RequirePasswordToApprove, ActionUpdate)
 	}
 

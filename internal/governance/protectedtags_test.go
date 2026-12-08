@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -143,15 +143,15 @@ func TestProtectedTagsReconciler(t *testing.T) {
 		proj := &gogitlab.Project{ID: 101, PathWithNamespace: "platform/fleet-governor"}
 		// Seed an extra unmanaged tag
 		_, _, err := client.ProtectedTags().ProtectRepositoryTags(proj.ID, &gogitlab.ProtectRepositoryTagsOptions{
-			Name:              gogitlab.Ptr("unmanaged-tag-*"),
-			CreateAccessLevel: gogitlab.Ptr(gogitlab.DeveloperPermissions),
+			Name:              new("unmanaged-tag-*"),
+			CreateAccessLevel: new(gogitlab.DeveloperPermissions),
 		})
 		require.NoError(t, err)
 
 		cfg := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				ProtectedTags: &config.ProtectedTagsConfig{
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 					Rules: []config.ProtectedTagRuleConfig{
 						{
 							Name: "v*",

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"

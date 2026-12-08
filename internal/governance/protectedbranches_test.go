@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -51,8 +51,8 @@ func TestProtectedBranchesReconciler(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 30}, // Developer
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(true),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(true),
 					},
 				},
 			},
@@ -82,8 +82,8 @@ func TestProtectedBranchesReconciler(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 30},
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(false), // Changed from true to false
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(false), // Changed from true to false
 					},
 				},
 			},
@@ -112,8 +112,8 @@ func TestProtectedBranchesReconciler(t *testing.T) {
 						AllowedToMerge: []config.BranchAccessDescription{
 							{AccessLevel: 40}, // Maintainers only
 						},
-						AllowForcePush:            gogitlab.Ptr(false),
-						CodeOwnerApprovalRequired: gogitlab.Ptr(false),
+						AllowForcePush:            new(false),
+						CodeOwnerApprovalRequired: new(false),
 					},
 				},
 			},

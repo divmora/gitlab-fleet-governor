@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -99,7 +99,7 @@ func (r *WebhooksReconciler) Apply(ctx context.Context, client gitlab.GitLabClie
 		if !found {
 			// CREATE
 			addOpt := &gogitlab.AddProjectHookOptions{
-				URL:                   gogitlab.Ptr(desired.URL),
+				URL:                   new(desired.URL),
 				PushEvents:            desired.PushEvents,
 				MergeRequestsEvents:   desired.MergeRequestsEvents,
 				TagPushEvents:         desired.TagPushEvents,
@@ -110,10 +110,10 @@ func (r *WebhooksReconciler) Apply(ctx context.Context, client gitlab.GitLabClie
 				EnableSSLVerification: desired.EnableSSLVerification,
 			}
 			if desired.PushEventsBranchFilter != "" {
-				addOpt.PushEventsBranchFilter = gogitlab.Ptr(desired.PushEventsBranchFilter)
+				addOpt.PushEventsBranchFilter = new(desired.PushEventsBranchFilter)
 			}
 			if desired.SecretToken != "" {
-				addOpt.Token = gogitlab.Ptr(desired.SecretToken)
+				addOpt.Token = new(desired.SecretToken)
 			}
 			_, _, err := client.Webhooks().AddProjectHook(project.ID, addOpt, gogitlab.WithContext(ctx))
 			if err != nil {
@@ -124,7 +124,7 @@ func (r *WebhooksReconciler) Apply(ctx context.Context, client gitlab.GitLabClie
 			// UPDATE
 			matchedHookIDs[existing.ID] = true
 			editOpt := &gogitlab.EditProjectHookOptions{
-				URL:                   gogitlab.Ptr(desired.URL),
+				URL:                   new(desired.URL),
 				PushEvents:            desired.PushEvents,
 				MergeRequestsEvents:   desired.MergeRequestsEvents,
 				TagPushEvents:         desired.TagPushEvents,
@@ -135,10 +135,10 @@ func (r *WebhooksReconciler) Apply(ctx context.Context, client gitlab.GitLabClie
 				EnableSSLVerification: desired.EnableSSLVerification,
 			}
 			if desired.PushEventsBranchFilter != "" {
-				editOpt.PushEventsBranchFilter = gogitlab.Ptr(desired.PushEventsBranchFilter)
+				editOpt.PushEventsBranchFilter = new(desired.PushEventsBranchFilter)
 			}
 			if desired.SecretToken != "" {
-				editOpt.Token = gogitlab.Ptr(desired.SecretToken)
+				editOpt.Token = new(desired.SecretToken)
 			}
 			_, _, err := client.Webhooks().EditProjectHook(project.ID, existing.ID, editOpt, gogitlab.WithContext(ctx))
 			if err != nil {

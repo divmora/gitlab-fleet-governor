@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -61,7 +61,7 @@ func (r *SecretPushProtectionReconciler) Apply(ctx context.Context, client gitla
 		return NewNoopApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
 	}
 
-	opts := gogitlab.UpdateProjectSecuritySettingsOptions{SecretPushProtectionEnabled: gogitlab.Ptr(*want)}
+	opts := gogitlab.UpdateProjectSecuritySettingsOptions{SecretPushProtectionEnabled: new(*want)}
 	if _, _, err := client.SecuritySettings().UpdateSecretPushProtectionEnabledSetting(project.ID, opts, gogitlab.WithContext(ctx)); err != nil {
 		applyErr := fmt.Errorf("failed to update secret push protection for project %d: %w", project.ID, err)
 		return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusFailed, []Diff{diff}, applyErr, start), applyErr

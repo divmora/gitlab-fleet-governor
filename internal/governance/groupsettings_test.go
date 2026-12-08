@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -16,19 +16,19 @@ import (
 func groupSettingsPolicy() *config.PolicyConfig {
 	return &config.PolicyConfig{Policies: config.PoliciesConfig{GroupSettings: &config.GroupSettingsConfig{
 		Visibility:                 "private",
-		RequireTwoFactorAuth:       gogitlab.Ptr(true),
-		TwoFactorGracePeriod:       gogitlab.Ptr(int64(24)),
+		RequireTwoFactorAuth:       new(true),
+		TwoFactorGracePeriod:       new(int64(24)),
 		ProjectCreationLevel:       "maintainer",
 		SubGroupCreationLevel:      "owner",
-		ShareWithGroupLock:         gogitlab.Ptr(true),
-		PreventForkingOutsideGroup: gogitlab.Ptr(true),
-		RequestAccessEnabled:       gogitlab.Ptr(false),
+		ShareWithGroupLock:         new(true),
+		PreventForkingOutsideGroup: new(true),
+		RequestAccessEnabled:       new(false),
 		IPRestrictionRanges:        &[]string{"10.0.0.0/8", "192.168.1.0/24"},
 		AllowedEmailDomains:        &[]string{"Example.com"},
 		DefaultBranchProtection: &config.DefaultBranchProtectionConfig{
 			AllowedToPush:  &[]int{40},
 			AllowedToMerge: &[]int{40, 30},
-			AllowForcePush: gogitlab.Ptr(false),
+			AllowForcePush: new(false),
 		},
 	}}}
 }

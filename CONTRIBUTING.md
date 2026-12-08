@@ -12,7 +12,7 @@ All contributors, maintainers, and community participants are expected to adhere
 
 ## Development Prerequisites
 
-- **Go**: Version 1.26 or higher.
+- **Go**: Version 1.27 or higher.
 - **Git**: Modern version.
 - **Make**: Standard build automation tool.
 - **golangci-lint**: Optional for local linting (`v1.60+`).

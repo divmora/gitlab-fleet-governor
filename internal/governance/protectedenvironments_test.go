@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
@@ -50,7 +50,7 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 							DeployAccessLevels: []config.EnvironmentAccessDescription{
 								{AccessLevel: 30}, // Developer
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(1)),
+							RequiredApprovalCount: new(int64(1)),
 						},
 					},
 				},
@@ -79,7 +79,7 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 							DeployAccessLevels: []config.EnvironmentAccessDescription{
 								{AccessLevel: 30},
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(1)),
+							RequiredApprovalCount: new(int64(1)),
 						},
 					},
 				},
@@ -99,7 +99,7 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 							DeployAccessLevels: []config.EnvironmentAccessDescription{
 								{AccessLevel: 40}, // Maintainer
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(2)),
+							RequiredApprovalCount: new(int64(2)),
 						},
 					},
 				},
@@ -132,14 +132,14 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 		cfgWithPrune := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				ProtectedEnvironments: &config.ProtectedEnvironmentsConfig{
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 					Rules: []config.ProtectedEnvironmentRuleConfig{
 						{
 							Name: "production",
 							DeployAccessLevels: []config.EnvironmentAccessDescription{
 								{AccessLevel: 40},
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(2)),
+							RequiredApprovalCount: new(int64(2)),
 						},
 					},
 				},
@@ -198,7 +198,7 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 							DeployAccessLevels: []config.EnvironmentAccessDescription{
 								{AccessLevel: 40},
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(2)),
+							RequiredApprovalCount: new(int64(2)),
 						},
 					},
 				},
@@ -247,7 +247,7 @@ func TestProtectedEnvironmentsReconciler(t *testing.T) {
 							ApprovalGroups: []config.EnvironmentApprovalGroupConfig{
 								{GroupPath: "platform"},
 							},
-							RequiredApprovalCount: gogitlab.Ptr(int64(1)),
+							RequiredApprovalCount: new(int64(1)),
 						},
 					},
 				},

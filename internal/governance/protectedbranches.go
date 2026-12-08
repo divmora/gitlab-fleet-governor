@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -263,7 +263,7 @@ func (r *ProtectedBranchesReconciler) isOnlyCodeOwnerApprovalChanged(diff Diff) 
 
 func (r *ProtectedBranchesReconciler) toProtectOptions(rule *config.ProtectedBranchRuleConfig) *gogitlab.ProtectRepositoryBranchesOptions {
 	opt := &gogitlab.ProtectRepositoryBranchesOptions{
-		Name: gogitlab.Ptr(rule.Name),
+		Name: new(rule.Name),
 	}
 
 	if rule.AllowForcePush != nil {
@@ -315,13 +315,13 @@ func toBranchPermissionOptions(descs []config.BranchAccessDescription) []*gogitl
 			p.AccessLevel = &accessVal
 		}
 		if d.UserID > 0 {
-			p.UserID = gogitlab.Ptr(d.UserID)
+			p.UserID = new(d.UserID)
 		}
 		if d.GroupID > 0 {
-			p.GroupID = gogitlab.Ptr(d.GroupID)
+			p.GroupID = new(d.GroupID)
 		}
 		if d.DeployKeyID > 0 {
-			p.DeployKeyID = gogitlab.Ptr(d.DeployKeyID)
+			p.DeployKeyID = new(d.DeployKeyID)
 		}
 		res = append(res, p)
 	}

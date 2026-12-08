@@ -10,7 +10,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -132,7 +131,7 @@ func TestChallenge_GovernanceEngine_ReentrantConcurrencyMultiGoroutine(t *testin
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10},
-				Recursive:       gogitlab.Ptr(false),
+				Recursive:       new(false),
 			},
 		},
 	}
