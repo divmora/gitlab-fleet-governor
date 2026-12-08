@@ -287,6 +287,13 @@ func exportCSV(report *audit.AuditReport, out io.Writer) error {
 			return err
 		}
 	}
+	for _, f := range report.PolicyDriftFindings {
+		row := []string{"Policy Drift", strconv.FormatInt(f.ResourceID, 10), f.ResourceType, f.ResourcePath, f.ProjectStatus, f.ResourceWebURL,
+			f.Section, "", "Policy Section", string(f.Severity), strings.Join(f.Changes, "; "), f.Details, f.Remediation}
+		if err := writeRow(f.Instance, row); err != nil {
+			return err
+		}
+	}
 
 	return nil
 }
@@ -326,6 +333,7 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("| Deploy Key Violations | %d |\n", report.Summary.DeployKeyViolations))
 	sb.WriteString(fmt.Sprintf("| Deploy Token Violations | %d |\n", report.Summary.DeployTokenViolations))
 	sb.WriteString(fmt.Sprintf("| Group Setting Violations | %d |\n", report.Summary.GroupSettingViolations))
+	sb.WriteString(fmt.Sprintf("| Policy Drift Violations | %d |\n", report.Summary.PolicyDriftViolations))
 	sb.WriteString(fmt.Sprintf("| Unique Fleet Users Discovered | %d |\n\n", len(report.UserDirectory)))
 
 	if report.IsMultiInstance() {
@@ -540,6 +548,25 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 		sb.WriteString("\n")
 	}
 
+	if len(report.PolicyDriftFindings) > 0 || len(report.PolicyDriftNotChecked) > 0 {
+		sb.WriteString("## 12. Policy Drift Audit (`policy_drift`)\n\n")
+		if len(report.PolicyDriftFindings) > 0 {
+			sb.WriteString("| Resource | Type | Section | Status | Details | Remediation |\n")
+			sb.WriteString("|---|---|---|:---:|---|---|\n")
+			for _, f := range report.PolicyDriftFindings {
+				sb.WriteString(fmt.Sprintf("| [%s](%s) | %s | `%s` | %s | %s | %s |\n",
+					escapeMD(audit.Label(f.Instance, f.ResourcePath)), mdURL(f.ResourceWebURL), f.ResourceType, f.Section, formatBadge(f.Severity), escapeMD(f.Details), escapeMD(f.Remediation)))
+			}
+			sb.WriteString("\n")
+		}
+		for _, sk := range report.PolicyDriftNotChecked {
+			sb.WriteString(fmt.Sprintf("- **Not checked:** `%s`: %s\n", audit.Label(sk.Instance, sk.Section), escapeMD(sk.Reason)))
+		}
+		if len(report.PolicyDriftNotChecked) > 0 {
+			sb.WriteString("\n")
+		}
+	}
+
 	_, err := io.WriteString(out, sb.String())
 	return err
 }
@@ -602,6 +629,7 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
   <div class="stat-card"><div>Deploy Key Violations</div><div class="stat-val ` + dangerClass(report.Summary.DeployKeyViolations) + `">` + strconv.Itoa(report.Summary.DeployKeyViolations) + `</div></div>
   <div class="stat-card"><div>Deploy Token Violations</div><div class="stat-val ` + dangerClass(report.Summary.DeployTokenViolations) + `">` + strconv.Itoa(report.Summary.DeployTokenViolations) + `</div></div>
   <div class="stat-card"><div>Group Setting Violations</div><div class="stat-val ` + dangerClass(report.Summary.GroupSettingViolations) + `">` + strconv.Itoa(report.Summary.GroupSettingViolations) + `</div></div>
+  <div class="stat-card"><div>Policy Drift Violations</div><div class="stat-val ` + dangerClass(report.Summary.PolicyDriftViolations) + `">` + strconv.Itoa(report.Summary.PolicyDriftViolations) + `</div></div>
 </div>
 `)
 
@@ -881,6 +909,15 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
 	}
 	htmlTable("Group Settings Audit", []string{"Group", "Visibility", "2FA Required", "Project Creation", "Status", "Details", "Remediation"}, groupRows)
 
+	var driftRows [][]string
+	for _, f := range report.PolicyDriftFindings {
+		driftRows = append(driftRows, []string{link(f.ResourceWebURL, audit.Label(f.Instance, f.ResourcePath)), esc(f.ResourceType), esc(f.Section), htmlBadge(f.Severity), esc(f.Details), esc(f.Remediation)})
+	}
+	for _, sk := range report.PolicyDriftNotChecked {
+		driftRows = append(driftRows, []string{esc(sk.Instance), "", esc(sk.Section), "NOT CHECKED", esc(sk.Reason), ""})
+	}
+	htmlTable("Policy Drift Audit", []string{"Resource", "Type", "Section", "Status", "Details", "Remediation"}, driftRows)
+
 	sb.WriteString(`</div></body></html>`)
 	_, err := io.WriteString(out, sb.String())
 	return err
@@ -919,6 +956,7 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 		report.Summary.DeployKeyViolations, report.Summary.DeployTokenViolations))
 	sb.WriteString(fmt.Sprintf("Group Settings : Group Setting Violations: %d (%d groups)\n",
 		report.Summary.GroupSettingViolations, report.Summary.TotalGroupsScanned))
+	sb.WriteString(fmt.Sprintf("Policy Drift   : Policy Drift Violations: %d\n", report.Summary.PolicyDriftViolations))
 	if report.LicenseAttestation != nil {
 		att := report.LicenseAttestation
 		sb.WriteString(fmt.Sprintf("Licensing      : %s (Tier: %s) | Status: %s | Licensed To: %s\n", att.LicenseModel, att.Tier, att.Status, att.LicensedTo))
@@ -1116,6 +1154,19 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 		sevs = append(sevs, f.Severity)
 	}
 	tableSection("GROUP SETTINGS FINDINGS", [4]string{"GROUP", "VISIBILITY", "2FA", "DETAILS"}, rows, sevs)
+	// Only drift and checks that failed; PASS rows are in the other formats.
+	rows, sevs = nil, nil
+	for _, f := range report.PolicyDriftFindings {
+		if f.Severity == audit.SeverityPass {
+			continue
+		}
+		rows = append(rows, [4]string{audit.Label(f.Instance, f.ResourcePath), f.Section, f.ResourceType, f.Details})
+		sevs = append(sevs, f.Severity)
+	}
+	tableSection("POLICY DRIFT FINDINGS", [4]string{"RESOURCE", "SECTION", "TYPE", "DETAILS"}, rows, sevs)
+	for _, sk := range report.PolicyDriftNotChecked {
+		sb.WriteString(fmt.Sprintf("Policy drift not checked: %s (%s)\n", audit.Label(sk.Instance, sk.Section), sk.Reason))
+	}
 
 	_, err := io.WriteString(out, sb.String())
 	return err

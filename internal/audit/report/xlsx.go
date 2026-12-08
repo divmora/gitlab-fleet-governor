@@ -104,6 +104,11 @@ func GenerateXLSX(report *audit.AuditReport, w io.Writer) error {
 		return fmt.Errorf("failed to build deploy credential and group settings sheets: %w", err)
 	}
 
+	// 8c. Policy Drift Sheet
+	if err := gen.buildPolicyDriftSheet(report); err != nil {
+		return fmt.Errorf("failed to build policy drift sheet: %w", err)
+	}
+
 	// 9. User Directory Sheet
 	if err := gen.buildUserDirectorySheet(report); err != nil {
 		return fmt.Errorf("failed to build user directory sheet: %w", err)
@@ -375,6 +380,7 @@ func (g *XLSXReportGenerator) buildExecutiveSummarySheet(report *audit.AuditRepo
 		{"Deploy Keys Auditor (deploy_keys)", report.Summary.DeployKeyViolations},
 		{"Deploy Tokens Auditor (deploy_tokens)", report.Summary.DeployTokenViolations},
 		{"Group Settings Auditor (group_settings)", report.Summary.GroupSettingViolations},
+		{"Policy Drift Auditor (policy_drift)", report.Summary.PolicyDriftViolations},
 	}
 
 	for i, mm := range modMetrics {
@@ -1798,4 +1804,24 @@ func (g *XLSXReportGenerator) buildCredentialAndGroupSheets(report *audit.AuditR
 		})
 	}
 	return g.buildFindingsSheet("Group Settings", []string{"Group ID", "Group Path", "Group URL", "Visibility", "2FA Required", "Project Creation", "Subgroup Creation", "Status", "Details", "Remediation"}, 2, 7, groups)
+}
+
+// buildPolicyDriftSheet writes one row per resource and policy section,
+// PASS rows included as evidence, followed by the sections that were not
+// checked.
+func (g *XLSXReportGenerator) buildPolicyDriftSheet(report *audit.AuditReport) error {
+	rows := make([]xlsxRow, 0, len(report.PolicyDriftFindings)+len(report.PolicyDriftNotChecked))
+	for _, f := range report.PolicyDriftFindings {
+		rows = append(rows, xlsxRow{
+			values:   []any{f.ResourceType, f.ResourceID, f.ResourcePath, f.ResourceWebURL, f.ProjectStatus, f.Section, string(f.Severity), strings.Join(f.Changes, "\n"), f.Details, f.Remediation},
+			severity: f.Severity, url: f.ResourceWebURL, instance: f.Instance,
+		})
+	}
+	for _, sk := range report.PolicyDriftNotChecked {
+		rows = append(rows, xlsxRow{
+			values:   []any{"", "", "", "", "", sk.Section, "NOT CHECKED", "", sk.Reason, ""},
+			severity: audit.SeverityInfo, instance: sk.Instance,
+		})
+	}
+	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation"}, 3, 6, rows)
 }

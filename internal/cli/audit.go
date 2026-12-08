@@ -89,7 +89,7 @@ terminal tables, with automated SMTP email distribution.`,
 		},
 	}
 
-	cmd.Flags().StringVar(&flags.Modules, "modules", strings.Join(audit.AllModuleNames(), ","), "Comma-separated audit modules to execute (user_access, protected_branches, protected_environments, pipeline_retention, repository_files)")
+	cmd.Flags().StringVar(&flags.Modules, "modules", strings.Join(audit.AllModuleNames(), ","), "Comma-separated audit modules to execute: "+strings.Join(audit.AllModuleNames(), ", "))
 	addNotifyFlags(cmd, &flags.Notify)
 	cmd.Flags().StringVar(&flags.Format, "format", "", "Audit report presentation format (xlsx, json, csv, markdown, html, table)")
 	cmd.Flags().StringVarP(&flags.OutputFile, "output-file", "o", "", "Destination file path for the audit report (e.g. audit.xlsx, report.json)")

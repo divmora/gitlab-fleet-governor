@@ -238,6 +238,9 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	for _, f := range rep.GroupSettingFindings {
 		add(f.Severity, f.Instance, f.GroupPath, "group_settings", f.Details)
 	}
+	for _, f := range rep.PolicyDriftFindings {
+		add(f.Severity, f.Instance, f.ResourcePath, "policy_drift", f.Section+": "+f.Details)
+	}
 	s.finish()
 	return s
 }

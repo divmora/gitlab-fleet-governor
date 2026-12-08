@@ -72,6 +72,11 @@ type Auditor struct {
 	deployKeysAud        *DeployKeysAuditor
 	deployTokensAud      *DeployTokensAuditor
 	groupSettingsAud     *GroupSettingsAuditor
+	policyDriftAud       *PolicyDriftAuditor
+
+	// Policy sections that policy_drift checks in this run, decided once
+	// the licence is known.
+	driftSections []driftSection
 
 	licenseKey       string
 	licenseFile      string
@@ -289,6 +294,7 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 	a.deployKeysAud = NewDeployKeysAuditor()
 	a.deployTokensAud = NewDeployTokensAuditor()
 	a.groupSettingsAud = NewGroupSettingsAuditor()
+	a.policyDriftAud = NewPolicyDriftAuditor()
 
 	return a, nil
 }
@@ -358,6 +364,24 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	}
 
 	licenseAttestation := a.buildLicenseAttestation(licStatus, fleetProjects, serverTime)
+
+	// policy_drift checks only the sections the licence includes; the rest
+	// are listed in the report as not checked.
+	var driftSkipped []PolicyDriftSkip
+	if a.isModuleActive(string(ModulePolicyDrift)) && a.policyDriftAud != nil {
+		evalTime := serverTime
+		if evalTime.IsZero() {
+			evalTime = time.Now()
+		}
+		converted := version.Get().IsApacheConverted(evalTime)
+		entitled := func(feature string) bool {
+			return converted || license.AssertFeature(licStatus, feature) == nil
+		}
+		a.driftSections, driftSkipped = a.policyDriftAud.Sections(a.policyCfg, entitled)
+		for _, sk := range driftSkipped {
+			slog.Warn("Policy drift not checked for a section", "section", sk.Section, "reason", sk.Reason)
+		}
+	}
 
 	activeCount := 0
 	archivedCount := 0
@@ -439,6 +463,8 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		DeployKeyFindings:         make([]DeployKeyFinding, 0),
 		DeployTokenFindings:       make([]DeployTokenFinding, 0),
 		GroupSettingFindings:      make([]GroupSettingFinding, 0),
+		PolicyDriftFindings:       make([]PolicyDriftFinding, 0),
+		PolicyDriftNotChecked:     driftSkipped,
 	}
 
 	// Register user registry on modules
@@ -483,6 +509,10 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 
 			uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, err := a.auditSingleProject(ctx, p)
 			kFindings, kTokens, credErr := a.auditProjectCredentials(ctx, p)
+			var dFindings []PolicyDriftFinding
+			if len(a.driftSections) > 0 {
+				dFindings = a.policyDriftAud.AuditProject(ctx, a.client, p, a.policyCfg, a.driftSections)
+			}
 			err = errors.Join(err, credErr)
 			if err != nil {
 				slog.Warn("Encountered warning or error auditing project", "project", p.PathWithNamespace, "error", err)
@@ -516,6 +546,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 			}
 			report.DeployKeyFindings = append(report.DeployKeyFindings, kFindings...)
 			report.DeployTokenFindings = append(report.DeployTokenFindings, kTokens...)
+			report.PolicyDriftFindings = append(report.PolicyDriftFindings, dFindings...)
 			mu.Unlock()
 		}(proj)
 	}
@@ -658,7 +689,8 @@ func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.Targ
 func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGroup, report *AuditReport) error {
 	settings := a.isModuleActive(string(ModuleGroupSettings)) && a.groupSettingsAud != nil
 	tokens := a.isModuleActive(string(ModuleDeployTokens)) && a.deployTokensAud != nil
-	if !settings && !tokens {
+	drift := len(a.driftSections) > 0 && a.policyDriftAud != nil
+	if !settings && !tokens && !drift {
 		return nil
 	}
 	for _, g := range groups {
@@ -680,6 +712,9 @@ func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGro
 			} else {
 				report.DeployTokenFindings = append(report.DeployTokenFindings, f...)
 			}
+		}
+		if drift {
+			report.PolicyDriftFindings = append(report.PolicyDriftFindings, a.policyDriftAud.AuditGroup(ctx, a.client, g, a.policyCfg, a.driftSections)...)
 		}
 	}
 	return nil
