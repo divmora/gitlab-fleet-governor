@@ -7,6 +7,19 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.23.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.22.0...v0.23.0) (2026-12-08)
+
+
+### Features
+
+* **audit:** policy_drift module reports drift from every policy section ([#141](https://github.com/divmora/gitlab-fleet-governor/issues/141)) ([c30f2da](https://github.com/divmora/gitlab-fleet-governor/commit/c30f2da551148ff6e700bd802a80507163b9b129))
+
+
+### Bug Fixes
+
+* **deps:** bump AWS SDK, UI dependencies and TypeScript 7 ([#138](https://github.com/divmora/gitlab-fleet-governor/issues/138)) ([19ec8c4](https://github.com/divmora/gitlab-fleet-governor/commit/19ec8c4c84e4d1842d1829bda4e67d3ea6feaf2a))
+* **deps:** bump Go 1.27.4, GitLab client-go v3, pnpm 12 and Node 26 ([#142](https://github.com/divmora/gitlab-fleet-governor/issues/142)) ([370a234](https://github.com/divmora/gitlab-fleet-governor/commit/370a2343ea8735372dce04fb7f1fa1d48e0dd01c))
+
 ## [0.22.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.21.0...v0.22.0) (2026-11-24)
 
 
