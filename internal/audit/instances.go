@@ -45,6 +45,12 @@ func (r *AuditReport) tagInstance(name string) {
 	for i := range r.GroupSettingFindings {
 		r.GroupSettingFindings[i].Instance = name
 	}
+	for i := range r.PolicyDriftFindings {
+		r.PolicyDriftFindings[i].Instance = name
+	}
+	for i := range r.PolicyDriftNotChecked {
+		r.PolicyDriftNotChecked[i].Instance = name
+	}
 	for i, u := range r.UserDirectory {
 		if u == nil {
 			continue
@@ -78,6 +84,7 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		DeployKeyFindings:         make([]DeployKeyFinding, 0),
 		DeployTokenFindings:       make([]DeployTokenFinding, 0),
 		GroupSettingFindings:      make([]GroupSettingFinding, 0),
+		PolicyDriftFindings:       make([]PolicyDriftFinding, 0),
 		Instances:                 make([]InstanceAudit, 0, len(results)),
 	}
 
@@ -130,6 +137,8 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		merged.DeployKeyFindings = append(merged.DeployKeyFindings, r.DeployKeyFindings...)
 		merged.DeployTokenFindings = append(merged.DeployTokenFindings, r.DeployTokenFindings...)
 		merged.GroupSettingFindings = append(merged.GroupSettingFindings, r.GroupSettingFindings...)
+		merged.PolicyDriftFindings = append(merged.PolicyDriftFindings, r.PolicyDriftFindings...)
+		merged.PolicyDriftNotChecked = append(merged.PolicyDriftNotChecked, r.PolicyDriftNotChecked...)
 		merged.UserDirectory = append(merged.UserDirectory, r.UserDirectory...)
 	}
 

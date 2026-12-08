@@ -178,6 +178,38 @@ Audits every targeted group. Groups are only discovered through a `group_selecto
 > [!IMPORTANT]
 > `audit` exits non-zero when it finds `CRITICAL` or `HIGH` findings. Because groups without required 2FA are now `HIGH`, an audit that passed on 0.20.0 can fail after upgrading. To run the previous modules only, use `--modules=user_access,protected_branches,protected_environments,pipeline_retention,repository_files,protected_tags`.
 
+#### 10. Policy Drift (`policy_drift`)
+Compares the live settings of every targeted project with each section of the policy, using the same read-only plan as `run`. Audit and enforcement therefore always agree on what drift is. Nothing is changed.
+
+- **One finding per project and policy section.**
+  - A section with no drift is `PASS` ("Matches the policy"), which is evidence that the control held when the audit ran.
+  - A section with drift lists each difference, such as `only_allow_merge_if_pipeline_succeeds: false -> true`.
+  - A section that doesn't apply to the project gives no finding.
+- **Severity of drift:**
+
+  | Severity | Sections |
+  |---|---|
+  | `HIGH` | `approval_rules`, `protected_branches`, `protected_environments`, `secret_push_protection` |
+  | `MEDIUM` | `push_rules`, `protected_tags`, `project_settings`, `job_token_scope`, `variables`, `runners`, `webhooks`, `members` |
+  | `LOW` | `pipeline_retention`, `target_branch_rules`, `compliance` |
+
+  Severity is lowered for archived and inactive projects, as in the other modules.
+- **Groups:** `push_rules`, `variables` and `members` are also checked on every targeted group.
+- **Left out:**
+  - `group_settings`, `repository_files`, `deploy_keys` and `deploy_tokens` already compare against the policy in their own modules.
+  - `branch_merges` is an automation, not a control.
+- **Remediation:** run `gitlab-fleet-governor run` to enforce the section, or change the policy if the live setting is intended. Differences that a reconciler only reports, such as a member above `members.max_access_level`, say "Review by hand".
+- **Secrets stay out of reports:**
+  - Variable values, tokens, secrets and passwords show as `(redacted)`.
+  - URLs keep only their scheme and host, because a webhook URL's path is often the credential.
+- **Checks that fail:** when GitLab returns an error, for example because the token can't read the setting or the GitLab tier lacks the feature, the finding is `INFO` with "Could not check". It isn't counted as a violation, but it stays in the report so that the gap in the evidence is visible.
+- **Licensing:** sections whose `run` feature isn't in your licence aren't checked. They're listed in the report as "Not checked" and logged as a warning, and the rest of the audit runs normally. For example, `approval_rules` and `webhooks` need Pro, and `compliance` needs Enterprise. The free sections (`push_rules`, `protected_branches`, `project_settings`, `variables`, `members`) are always checked.
+
+Reports show the findings in a **Policy Drift** sheet (Excel), section 12 (Markdown), a Policy Drift table (HTML) and `policy_drift_findings` / `policy_drift_not_checked` (JSON). The terminal table shows drift and failed checks only.
+
+> [!IMPORTANT]
+> `policy_drift` runs by default, and drift in a `HIGH` section makes `audit` exit non-zero. An audit that passed before can fail after upgrading if live settings have drifted from the policy. To leave the module out, list the other modules in `--modules`.
+
 ---
 
 ## Executive Report Generation & Distribution

@@ -34,6 +34,7 @@ const (
 	ModuleDeployKeys            ModuleName = "deploy_keys"
 	ModuleDeployTokens          ModuleName = "deploy_tokens"
 	ModuleGroupSettings         ModuleName = "group_settings"
+	ModulePolicyDrift           ModuleName = "policy_drift"
 )
 
 // AllModuleNames returns the canonical list of supported audit modules.
@@ -48,6 +49,7 @@ func AllModuleNames() []string {
 		string(ModuleDeployKeys),
 		string(ModuleDeployTokens),
 		string(ModuleGroupSettings),
+		string(ModulePolicyDrift),
 	}
 }
 
@@ -259,6 +261,33 @@ type GroupSettingFinding struct {
 	Remediation           string   `json:"remediation"`
 }
 
+// PolicyDriftFinding records whether one project or group matches one
+// policy section. A PASS finding is evidence that the control held when the
+// audit ran.
+type PolicyDriftFinding struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance       string   `json:"instance,omitempty"`
+	ResourceType   string   `json:"resource_type"` // "project" or "group"
+	ResourceID     int64    `json:"resource_id"`
+	ResourcePath   string   `json:"resource_path"`
+	ResourceWebURL string   `json:"resource_web_url"`
+	ProjectStatus  string   `json:"project_status,omitempty"`
+	Section        string   `json:"section"`
+	Severity       Severity `json:"severity"`
+	Changes        []string `json:"changes,omitempty"`
+	Details        string   `json:"details"`
+	Remediation    string   `json:"remediation,omitempty"`
+}
+
+// PolicyDriftSkip records a configured policy section that policy_drift
+// did not check.
+type PolicyDriftSkip struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance string `json:"instance,omitempty"`
+	Section  string `json:"section"`
+	Reason   string `json:"reason"`
+}
+
 // SummaryMetrics captures aggregate statistical breakdown of audit findings across the fleet.
 type SummaryMetrics struct {
 	TotalProjectsScanned         int              `json:"total_projects_scanned"`
@@ -283,6 +312,7 @@ type SummaryMetrics struct {
 	DeployKeyViolations          int              `json:"deploy_key_violations"`
 	DeployTokenViolations        int              `json:"deploy_token_violations"`
 	GroupSettingViolations       int              `json:"group_setting_violations"`
+	PolicyDriftViolations        int              `json:"policy_drift_violations"`
 	TotalGroupsScanned           int              `json:"total_groups_scanned,omitempty"`
 	AuditedBy                    string           `json:"audited_by,omitempty"`
 	SeverityBreakdown            map[Severity]int `json:"severity_breakdown"`
@@ -326,6 +356,8 @@ type AuditReport struct {
 	DeployKeyFindings         []DeployKeyFinding            `json:"deploy_key_findings,omitempty"`
 	DeployTokenFindings       []DeployTokenFinding          `json:"deploy_token_findings,omitempty"`
 	GroupSettingFindings      []GroupSettingFinding         `json:"group_setting_findings,omitempty"`
+	PolicyDriftFindings       []PolicyDriftFinding          `json:"policy_drift_findings,omitempty"`
+	PolicyDriftNotChecked     []PolicyDriftSkip             `json:"policy_drift_not_checked,omitempty"`
 	UserDirectory             []*UserInfo                   `json:"user_directory,omitempty"`
 	Instances                 []InstanceAudit               `json:"instances,omitempty"`
 }
@@ -564,7 +596,17 @@ func (r *AuditReport) ComputeSummary() {
 	}
 	r.Summary.ModuleViolations[string(ModuleDeployKeys)] = r.Summary.DeployKeyViolations
 	r.Summary.ModuleViolations[string(ModuleDeployTokens)] = r.Summary.DeployTokenViolations
+	r.Summary.PolicyDriftViolations = 0
+	for _, f := range r.PolicyDriftFindings {
+		if countSeverity(f.Severity) {
+			r.Summary.PolicyDriftViolations++
+			if f.ResourceType == "project" {
+				nonCompliantProjects[projectKey(f.Instance, f.ResourceID)] = struct{}{}
+			}
+		}
+	}
 	r.Summary.ModuleViolations[string(ModuleGroupSettings)] = r.Summary.GroupSettingViolations
+	r.Summary.ModuleViolations[string(ModulePolicyDrift)] = r.Summary.PolicyDriftViolations
 
 	r.Summary.ModuleViolations[string(ModuleUserAccess)] = r.Summary.UserAccessViolations
 	r.Summary.ModuleViolations[string(ModuleProtectedBranches)] = r.Summary.ProtectedBranchViolations
@@ -694,6 +736,17 @@ func (r *AuditReport) SortFindings() {
 	})
 	sort.Slice(r.GroupSettingFindings, func(i, j int) bool {
 		return r.GroupSettingFindings[i].GroupPath < r.GroupSettingFindings[j].GroupPath
+	})
+
+	sort.SliceStable(r.PolicyDriftFindings, func(i, j int) bool {
+		a, b := r.PolicyDriftFindings[i], r.PolicyDriftFindings[j]
+		if a.ResourceType != b.ResourceType {
+			return a.ResourceType > b.ResourceType // projects first
+		}
+		if a.ResourcePath != b.ResourcePath {
+			return a.ResourcePath < b.ResourcePath
+		}
+		return driftSectionRank(a.Section) < driftSectionRank(b.Section)
 	})
 
 	sort.Slice(r.UserDirectory, func(i, j int) bool {

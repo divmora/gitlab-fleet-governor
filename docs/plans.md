@@ -86,7 +86,7 @@ The following table details feature availability and runtime verification mechan
 | **Deploy Tokens Governance** | `governance.deploy_tokens` | ❌ | ✅ Included | ✅ Included | Validated via `claims.AssertFeature` |
 | **Drift & Audit Notifications** | `notify.*` (`notify.slack`, `notify.teams`, `notify.sns`, `notify.webhook`) | ❌ | ✅ Included | ✅ Included | Validated via `claims.AssertFeature` |
 | **Multi-Instance Governance** | `platform.multi_instance` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
-| **Compliance Audit Suite** | `audit.*` (`audit.run`, `audit.drift`) | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
+| **Compliance Audit Suite** | `audit.*` (`audit.run`) | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
 | **Multi-Sheet Excel Reports** | `audit.export.xlsx` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
 | **Headless SMTP Email Dispatch** | `audit.smtp` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
 | **GitLab Compliance Frameworks** | `governance.compliance_frameworks` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
@@ -124,7 +124,7 @@ The following table details feature availability and runtime verification mechan
 - **Drift & Audit Notifications (`notify.*`)**: Slack, Microsoft Teams (Adaptive Cards), AWS SNS and generic HTTPS webhook summaries after every run and audit, with per-channel severity thresholds.
 
 ### 4.3 Enterprise Plan Capabilities
-- **Compliance & Security Audit Suite (`audit.*`)**: Fleet-wide, non-mutating compliance posture scans inspecting user access hygiene, protected branch posture, protected environment gates, pipeline retention, repository files, and protected tags.
+- **Compliance & Security Audit Suite (`audit.*`)**: Fleet-wide, non-mutating compliance posture scans inspecting user access hygiene, protected branch posture, protected environment gates, pipeline retention, repository files, and protected tags. The `policy_drift` module compares live settings with each policy section; a section is checked when your licence includes its `governance.*` feature, and listed as not checked otherwise.
 - **Executive Multi-Sheet Excel Workbooks (`audit.export.xlsx`)**: Formatted `.xlsx` workbooks featuring color-coded compliance status badges, contiguous merged table rows, dedicated "Protected Tags" worksheet, and executive summary KPI dashboards.
 - **Automated Headless SMTP Dispatch (`audit.smtp`)**: Headless TLS/STARTTLS email dispatch delivering compliance workbooks directly to CISOs, SecOps, and compliance officers.
 - **GitLab Enterprise Compliance Frameworks (`governance.compliance_frameworks`)**: Fleet-wide assignment and drift remediation for GitLab Ultimate compliance framework labels (SOC2, PCI-DSS, ISO 27001, HIPAA).

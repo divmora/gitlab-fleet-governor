@@ -192,6 +192,9 @@ gitlab-fleet-governor audit -c governance.yaml -o fleet-audit.xlsx --concurrency
 # Run specific audit modules and export to JSON
 gitlab-fleet-governor audit -c governance.yaml --modules=user_access,protected_branches --format=json -o audit.json
 
+# Report where live settings have drifted from the policy (read-only)
+gitlab-fleet-governor audit -c governance.yaml --modules=policy_drift --format=markdown -o drift.md
+
 # Dispatch report via email to security & compliance teams
 gitlab-fleet-governor audit -c governance.yaml -o fleet-audit.xlsx \
   --smtp-host=smtp.example.com --smtp-port=587 \

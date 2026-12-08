@@ -42,6 +42,9 @@ func hostileReport() *audit.AuditReport {
 		DeployKeyFindings:         []audit.DeployKeyFinding{{ProjectID: 1, ProjectPath: "g/p", ProjectWebURL: evilURL, KeyTitle: xss, Severity: audit.SeverityMedium, Details: xss, Remediation: "=cmd"}},
 		DeployTokenFindings:       []audit.DeployTokenFinding{{OwnerType: "group", OwnerID: 2, OwnerPath: "g", OwnerWebURL: evilURL, TokenName: xss, Scopes: []string{xss}, Severity: audit.SeverityHigh, Details: xss}},
 		GroupSettingFindings:      []audit.GroupSettingFinding{{GroupID: 2, GroupPath: "g", GroupWebURL: evilURL, Visibility: xss, ProjectCreationLevel: xss, Severity: audit.SeverityHigh, Details: xss, Remediation: "@SUM(2)"}},
+		PolicyDriftFindings: []audit.PolicyDriftFinding{{ResourceType: "project", ResourceID: 1, ResourcePath: "g/p", ResourceWebURL: evilURL,
+			Section: "variables", Severity: audit.SeverityMedium, Changes: []string{xss}, Details: xss, Remediation: "=cmd|' /C calc'!A0"}},
+		PolicyDriftNotChecked: []audit.PolicyDriftSkip{{Section: "webhooks", Reason: xss}},
 	}
 	r.ComputeSummary()
 	return r
@@ -126,7 +129,7 @@ func TestXLSXReport_HasCredentialAndGroupSheets(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = wb.Close() }()
 	sheets := wb.GetSheetList()
-	for _, name := range []string{"Deploy Keys", "Deploy Tokens", "Group Settings"} {
+	for _, name := range []string{"Deploy Keys", "Deploy Tokens", "Group Settings", "Policy Drift"} {
 		assert.Contains(t, sheets, name)
 	}
 	title, err := wb.GetCellValue("Deploy Tokens", "E2")
@@ -140,9 +143,13 @@ func TestReports_ListCredentialAndGroupFindings(t *testing.T) {
 	assert.Contains(t, md, "## 9. Deploy Tokens Audit")
 	assert.Contains(t, md, "## 10. Group Settings Audit")
 	assert.Contains(t, md, "## 11. Fleet User Directory")
+	assert.Contains(t, md, "## 12. Policy Drift Audit")
+	assert.Contains(t, md, "**Not checked:** `webhooks`")
 	table := render(t, report.FormatTable)
 	assert.Contains(t, table, "[DEPLOY KEYS FINDINGS]")
 	assert.Contains(t, table, "[GROUP SETTINGS FINDINGS]")
+	assert.Contains(t, table, "[POLICY DRIFT FINDINGS]")
+	assert.Contains(t, table, "Policy drift not checked: webhooks")
 	page := render(t, report.FormatHTML)
 	assert.Contains(t, page, "<h2>Deploy Tokens Audit</h2>")
 }
