@@ -1,7 +1,7 @@
 package gitlab
 
 import (
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
 // This file centralizes reads of GitLab API fields that client-go marks as

@@ -86,7 +86,7 @@ Managing security baselines, branch protections, push rules, and compliance stan
 ### Step 1: Install `gitlab-fleet-governor`
 
 ```bash
-# Via Go 1.26+
+# Via Go 1.27+
 go install github.com/divmora/gitlab-fleet-governor/cmd/gitlab-fleet-governor@latest
 
 # Or download pre-built binary from GitHub Releases
@@ -391,7 +391,7 @@ See [CI/CD Integration Guide](https://divmora.github.io/gitlab-fleet-governor/ci
 ## 💻 Development & Building
 
 ### Prerequisites
-- **Go**: Version 1.26 or higher
+- **Go**: Version 1.27 or higher
 - **Make**: Build automation
 - **golangci-lint**: Static code analysis (`v1.60+`)
 - **Docker**: For containerized and multi-architecture builds

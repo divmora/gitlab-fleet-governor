@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
 // PaginationMode defines keyset vs page-based pagination.
@@ -272,13 +272,13 @@ func StreamProjects(
 		if pOpt.Mode == PaginationModeKeyset {
 			reqOpt.Pagination = "keyset"
 			if pOpt.OrderBy != "" {
-				reqOpt.OrderBy = gitlab.Ptr(pOpt.OrderBy)
+				reqOpt.OrderBy = new(pOpt.OrderBy)
 			}
 			if pOpt.Sort != "" {
-				reqOpt.Sort = gitlab.Ptr(pOpt.Sort)
+				reqOpt.Sort = new(pOpt.Sort)
 			}
 			if pOpt.IDAfter > 0 {
-				reqOpt.IDAfter = gitlab.Ptr(pOpt.IDAfter)
+				reqOpt.IDAfter = new(pOpt.IDAfter)
 			}
 		} else {
 			reqOpt.Page = pOpt.Page
@@ -308,10 +308,10 @@ func StreamGroups(
 		if pOpt.Mode == PaginationModeKeyset {
 			reqOpt.Pagination = "keyset"
 			if pOpt.OrderBy != "" {
-				reqOpt.OrderBy = gitlab.Ptr(pOpt.OrderBy)
+				reqOpt.OrderBy = new(pOpt.OrderBy)
 			}
 			if pOpt.Sort != "" {
-				reqOpt.Sort = gitlab.Ptr(pOpt.Sort)
+				reqOpt.Sort = new(pOpt.Sort)
 			}
 			if pOpt.PageToken != "" {
 				reqOpt.PageToken = pOpt.PageToken
@@ -347,10 +347,10 @@ func StreamSubgroups(
 		if pOpt.Mode == PaginationModeKeyset {
 			reqOpt.Pagination = "keyset"
 			if pOpt.OrderBy != "" {
-				reqOpt.OrderBy = gitlab.Ptr(pOpt.OrderBy)
+				reqOpt.OrderBy = new(pOpt.OrderBy)
 			}
 			if pOpt.Sort != "" {
-				reqOpt.Sort = gitlab.Ptr(pOpt.Sort)
+				reqOpt.Sort = new(pOpt.Sort)
 			}
 			if pOpt.PageToken != "" {
 				reqOpt.PageToken = pOpt.PageToken
@@ -386,10 +386,10 @@ func StreamGroupProjects(
 		if pOpt.Mode == PaginationModeKeyset {
 			reqOpt.Pagination = "keyset"
 			if pOpt.OrderBy != "" {
-				reqOpt.OrderBy = gitlab.Ptr(pOpt.OrderBy)
+				reqOpt.OrderBy = new(pOpt.OrderBy)
 			}
 			if pOpt.Sort != "" {
-				reqOpt.Sort = gitlab.Ptr(pOpt.Sort)
+				reqOpt.Sort = new(pOpt.Sort)
 			}
 			if pOpt.PageToken != "" {
 				reqOpt.PageToken = pOpt.PageToken

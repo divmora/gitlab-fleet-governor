@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -69,11 +69,11 @@ func TestApprovalRulesReconciler(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				ApprovalRules: &config.ApprovalRulesConfig{
 					Settings: &config.ApprovalSettingsConfig{
-						AllowAuthorApproval:                         gogitlab.Ptr(false),
-						AllowCommitterApproval:                      gogitlab.Ptr(false),
-						AllowOverridesToApproverListPerMergeRequest: gogitlab.Ptr(false),
-						RetainApprovalsOnPush:                       gogitlab.Ptr(true),
-						SelectiveCodeOwnerRemovals:                  gogitlab.Ptr(true),
+						AllowAuthorApproval:                         new(false),
+						AllowCommitterApproval:                      new(false),
+						AllowOverridesToApproverListPerMergeRequest: new(false),
+						RetainApprovalsOnPush:                       new(true),
+						SelectiveCodeOwnerRemovals:                  new(true),
 					},
 					Rules: []config.ApprovalRuleConfig{
 						{
@@ -88,7 +88,7 @@ func TestApprovalRulesReconciler(t *testing.T) {
 							GroupPaths:        []string{"platform"},
 						},
 					},
-					Prune: gogitlab.Ptr(false),
+					Prune: new(false),
 				},
 			},
 		}
@@ -117,7 +117,7 @@ func TestApprovalRulesReconciler(t *testing.T) {
 							UserUsernames:     []string{"bob", "carol"},
 						},
 					},
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 				},
 			},
 		}

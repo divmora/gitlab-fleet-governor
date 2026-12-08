@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -200,8 +200,8 @@ func TestAdversarial_Webhooks_NormalizationAndPruning(t *testing.T) {
 				Webhooks: []config.WebhookConfig{
 					{
 						URL:                   "HTTPS://Webhook.FleetCorp.Com/events/",
-						PushEvents:            gogitlab.Ptr(true),
-						EnableSSLVerification: gogitlab.Ptr(true),
+						PushEvents:            new(true),
+						EnableSSLVerification: new(true),
 					},
 				},
 			},
@@ -235,7 +235,7 @@ func TestAdversarial_Webhooks_NormalizationAndPruning(t *testing.T) {
 				Webhooks: []config.WebhookConfig{
 					{
 						URL:        "https://webhook.fleetcorp.com/events",
-						PushEvents: gogitlab.Ptr(true),
+						PushEvents: new(true),
 					},
 				},
 			},
@@ -336,10 +336,10 @@ func TestAdversarial_Members_AuditViolations(t *testing.T) {
 	cfg := &config.PolicyConfig{
 		Policies: config.PoliciesConfig{
 			Members: &config.MembersConfig{
-				MaxAccessLevel:    gogitlab.Ptr(40), // Maintainer max -> super_admin (50) is violation
-				MinAccessLevel:    gogitlab.Ptr(20), // Reporter min -> intern_guest (10) is violation
-				EnforceExpiresAt:  gogitlab.Ptr(true),
-				MaxExpirationDays: gogitlab.Ptr(90),
+				MaxAccessLevel:    new(40), // Maintainer max -> super_admin (50) is violation
+				MinAccessLevel:    new(20), // Reporter min -> intern_guest (10) is violation
+				EnforceExpiresAt:  new(true),
+				MaxExpirationDays: new(90),
 				DeniedMembers:     []string{"suspicious_user"},
 			},
 		},
@@ -390,14 +390,14 @@ func TestAdversarial_ProjectSettings_Matrix(t *testing.T) {
 				DefaultBranch:                             "main",
 				SquashOption:                              "always",
 				MergeMethod:                               "ff",
-				OnlyAllowMergeIfPipelineSucceeds:          gogitlab.Ptr(true),
-				AllowMergeOnSkippedPipeline:               gogitlab.Ptr(false),
-				OnlyAllowMergeIfAllDiscussionsAreResolved: gogitlab.Ptr(true),
-				RemoveSourceBranchAfterMerge:              gogitlab.Ptr(true),
-				KeepLatestArtifact:                        gogitlab.Ptr(true),
-				PrintingMergeRequestLinkEnabled:           gogitlab.Ptr(false),
+				OnlyAllowMergeIfPipelineSucceeds:          new(true),
+				AllowMergeOnSkippedPipeline:               new(false),
+				OnlyAllowMergeIfAllDiscussionsAreResolved: new(true),
+				RemoveSourceBranchAfterMerge:              new(true),
+				KeepLatestArtifact:                        new(true),
+				PrintingMergeRequestLinkEnabled:           new(false),
 				AutoCancelPendingPipelines:                "enabled",
-				AutoDevopsEnabled:                         gogitlab.Ptr(false),
+				AutoDevopsEnabled:                         new(false),
 			},
 		},
 	}
@@ -451,7 +451,7 @@ func TestAdversarial_OperationsRegistry_ConcurrencyAndOrder(t *testing.T) {
 		Policies: config.PoliciesConfig{
 			PushRules: &config.PushRulesConfig{
 				AuthorEmailRegex: `@example\.com$`,
-				PreventSecrets:   gogitlab.Ptr(true),
+				PreventSecrets:   new(true),
 			},
 			PipelineRetention: &config.PipelineRetentionConfig{
 				RetentionDays: 45,

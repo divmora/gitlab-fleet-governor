@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strconv"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
 // securityState holds job token scope and security settings per project.

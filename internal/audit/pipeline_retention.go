@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -56,8 +56,8 @@ func (a *PipelineRetentionAuditor) AuditProject(ctx context.Context, client gl.G
 
 		opts := &gitlab.ListProjectPipelinesOptions{
 			UpdatedBefore: &cutoff,
-			OrderBy:       gitlab.Ptr("id"),
-			Sort:          gitlab.Ptr("asc"),
+			OrderBy:       new("id"),
+			Sort:          new("asc"),
 			ListOptions: gitlab.ListOptions{
 				Page:    1,
 				PerPage: 20,
@@ -147,8 +147,8 @@ func (a *PipelineRetentionAuditor) AuditProject(ctx context.Context, client gl.G
 		cutoff := time.Now().Add(-90 * 24 * time.Hour)
 		opts := &gitlab.ListProjectPipelinesOptions{
 			UpdatedBefore: &cutoff,
-			OrderBy:       gitlab.Ptr("id"),
-			Sort:          gitlab.Ptr("asc"),
+			OrderBy:       new("id"),
+			Sort:          new("asc"),
 			ListOptions: gitlab.ListOptions{
 				Page:    1,
 				PerPage: 20,

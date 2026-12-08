@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -49,8 +49,8 @@ func TestPushRulesReconciler(t *testing.T) {
 					AuthorEmailRegex:      `@example\.com$`,
 					BranchNameRegex:       `^(main|release/.*)$`,
 					CommitMessageRegex:    `^\[(FEAT|FIX)\]`,
-					PreventSecrets:        gogitlab.Ptr(true),
-					RejectUnsignedCommits: gogitlab.Ptr(true),
+					PreventSecrets:        new(true),
+					RejectUnsignedCommits: new(true),
 				},
 			},
 		}
@@ -83,8 +83,8 @@ func TestPushRulesReconciler(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@example\.com$`,
-					MaxFileSize:      gogitlab.Ptr(int64(50)), // Changed from 10 to 50
-					PreventSecrets:   gogitlab.Ptr(true),
+					MaxFileSize:      new(int64(50)), // Changed from 10 to 50
+					PreventSecrets:   new(true),
 				},
 			},
 		}
@@ -108,7 +108,7 @@ func TestPushRulesReconciler(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@security\.example\.com$`,
-					PreventSecrets:   gogitlab.Ptr(true),
+					PreventSecrets:   new(true),
 				},
 			},
 		}
@@ -129,7 +129,7 @@ func TestPushRulesReconciler(t *testing.T) {
 			Policies: config.PoliciesConfig{
 				PushRules: &config.PushRulesConfig{
 					AuthorEmailRegex: `@corp\.com$`, // updated
-					PreventSecrets:   gogitlab.Ptr(true),
+					PreventSecrets:   new(true),
 				},
 			},
 		}

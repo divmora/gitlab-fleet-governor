@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/audit"
 	auditreport "github.com/divmora/gitlab-fleet-governor/internal/audit/report"
@@ -30,7 +29,7 @@ func TestPolicyDriftAudit(t *testing.T) {
 		// Free sections: checked without a licence.
 		ProjectSettings: &config.ProjectSettingsConfig{
 			DefaultBranch:                    "main", // matches
-			OnlyAllowMergeIfPipelineSucceeds: gogitlab.Ptr(true),
+			OnlyAllowMergeIfPipelineSucceeds: new(true),
 		},
 		ProtectedBranches: []config.ProtectedBranchRuleConfig{{
 			Name:           "main",
@@ -40,7 +39,7 @@ func TestPolicyDriftAudit(t *testing.T) {
 		Variables: []config.VariableConfig{{Key: "DB_PASSWORD", Value: secret}},
 		// Pro sections: listed as not checked without a licence.
 		Webhooks:      []config.WebhookConfig{{URL: "https://hooks.example.com/services/T0/B0/XYZ"}},
-		ApprovalRules: &config.ApprovalRulesConfig{ApprovalsBeforeMerge: gogitlab.Ptr(int64(2))},
+		ApprovalRules: &config.ApprovalRulesConfig{ApprovalsBeforeMerge: new(int64(2))},
 	}}
 
 	auditor, err := audit.NewAuditor(client,

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -313,7 +313,7 @@ func (r *ProtectedTagsReconciler) buildUpdateDiff(live *gogitlab.ProtectedTag, r
 
 func (r *ProtectedTagsReconciler) toProtectOptions(rule *config.ProtectedTagRuleConfig) *gogitlab.ProtectRepositoryTagsOptions {
 	opt := &gogitlab.ProtectRepositoryTagsOptions{
-		Name: gogitlab.Ptr(rule.Name),
+		Name: new(rule.Name),
 	}
 
 	if len(rule.AllowedToCreate) == 1 && rule.AllowedToCreate[0].UserID == 0 && rule.AllowedToCreate[0].GroupID == 0 {
@@ -329,10 +329,10 @@ func (r *ProtectedTagsReconciler) toProtectOptions(rule *config.ProtectedTagRule
 				perm.AccessLevel = &al
 			}
 			if a.UserID != 0 {
-				perm.UserID = gogitlab.Ptr(a.UserID)
+				perm.UserID = new(a.UserID)
 			}
 			if a.GroupID != 0 {
-				perm.GroupID = gogitlab.Ptr(a.GroupID)
+				perm.GroupID = new(a.GroupID)
 			}
 			perms[i] = perm
 		}

@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/audit"
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
@@ -45,8 +45,8 @@ func TestDeployKeysAuditor(t *testing.T) {
 
 	// With a policy: listed write keys are fine, unlisted keys are reported, max age applies.
 	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{DeployKeys: &config.DeployKeysConfig{
-		Keys:       []config.DeployKeyConfig{{Title: "pusher", CanPush: gogitlab.Ptr(true)}, {Title: "reader"}},
-		MaxAgeDays: gogitlab.Ptr(4),
+		Keys:       []config.DeployKeyConfig{{Title: "pusher", CanPush: new(true)}, {Title: "reader"}},
+		MaxAgeDays: new(4),
 	}}}
 	findings, err = audit.NewDeployKeysAuditor().AuditProject(ctx, client, proj, cfg)
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestDeployTokensAuditor(t *testing.T) {
 
 	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{DeployTokens: &config.DeployTokensConfig{
 		AllowedScopes:     []string{"read_repository"},
-		MaxExpirationDays: gogitlab.Ptr(365),
+		MaxExpirationDays: new(365),
 	}}}
 	findings, err = audit.NewDeployTokensAuditor().AuditProject(ctx, client, proj, cfg)
 	require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestGroupSettingsAndGroupTokensInAudit(t *testing.T) {
 
 	policy := &config.PolicyConfig{Policies: config.PoliciesConfig{GroupSettings: &config.GroupSettingsConfig{SubGroupCreationLevel: "owner"}}}
 	auditor, err := audit.NewAuditor(client,
-		audit.WithAuditorTargets(config.TargetSelectors{GroupSelector: &config.GroupSelector{GroupPathsInclude: []string{"open", "locked"}, Recursive: gogitlab.Ptr(false)}}),
+		audit.WithAuditorTargets(config.TargetSelectors{GroupSelector: &config.GroupSelector{GroupPathsInclude: []string{"open", "locked"}, Recursive: new(false)}}),
 		audit.WithAuditorPolicy(policy),
 		audit.WithAuditorModules([]string{"group_settings", "deploy_tokens"}),
 	)

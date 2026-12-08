@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -354,7 +354,7 @@ func (r *ProtectedEnvironmentsReconciler) fetchAllLiveProtectedEnvironments(ctx 
 
 func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, client gitlab.GitLabClient, rule *config.ProtectedEnvironmentRuleConfig) (*gogitlab.ProtectRepositoryEnvironmentsOptions, error) {
 	opt := &gogitlab.ProtectRepositoryEnvironmentsOptions{
-		Name: gogitlab.Ptr(rule.Name),
+		Name: new(rule.Name),
 	}
 	if rule.RequiredApprovalCount != nil {
 		opt.RequiredApprovalCount = rule.RequiredApprovalCount
@@ -364,7 +364,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 		for _, acc := range rule.DeployAccessLevels {
 			entry := &gogitlab.EnvironmentAccessOptions{}
 			if acc.AccessLevel > 0 {
-				entry.AccessLevel = gogitlab.Ptr(gogitlab.AccessLevelValue(acc.AccessLevel))
+				entry.AccessLevel = new(gogitlab.AccessLevelValue(acc.AccessLevel))
 			}
 			uid := acc.UserID
 			if uid == 0 && acc.Username != "" && r.resolver != nil {
@@ -375,7 +375,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 				uid = resolved
 			}
 			if uid > 0 {
-				entry.UserID = gogitlab.Ptr(uid)
+				entry.UserID = new(uid)
 			}
 			gid := acc.GroupID
 			if gid == 0 && acc.GroupPath != "" && r.resolver != nil {
@@ -386,7 +386,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 				gid = resolved
 			}
 			if gid > 0 {
-				entry.GroupID = gogitlab.Ptr(gid)
+				entry.GroupID = new(gid)
 			}
 			accessList = append(accessList, entry)
 		}
@@ -397,7 +397,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 	for _, ar := range rule.ApprovalRules {
 		entry := &gogitlab.EnvironmentApprovalRuleOptions{}
 		if ar.AccessLevel > 0 {
-			entry.AccessLevel = gogitlab.Ptr(gogitlab.AccessLevelValue(ar.AccessLevel))
+			entry.AccessLevel = new(gogitlab.AccessLevelValue(ar.AccessLevel))
 		}
 		uid := ar.UserID
 		if uid == 0 && ar.Username != "" && r.resolver != nil {
@@ -408,7 +408,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 			uid = resolved
 		}
 		if uid > 0 {
-			entry.UserID = gogitlab.Ptr(uid)
+			entry.UserID = new(uid)
 		}
 		gid := ar.GroupID
 		if gid == 0 && ar.GroupPath != "" && r.resolver != nil {
@@ -419,7 +419,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 			gid = resolved
 		}
 		if gid > 0 {
-			entry.GroupID = gogitlab.Ptr(gid)
+			entry.GroupID = new(gid)
 		}
 		if ar.RequiredApprovalCount != nil {
 			entry.RequiredApprovalCount = ar.RequiredApprovalCount
@@ -438,7 +438,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 		}
 		if uid > 0 {
 			ruleList = append(ruleList, &gogitlab.EnvironmentApprovalRuleOptions{
-				UserID: gogitlab.Ptr(uid),
+				UserID: new(uid),
 			})
 		}
 	}
@@ -454,7 +454,7 @@ func (r *ProtectedEnvironmentsReconciler) toProtectOptions(ctx context.Context, 
 		}
 		if gid > 0 {
 			ruleList = append(ruleList, &gogitlab.EnvironmentApprovalRuleOptions{
-				GroupID: gogitlab.Ptr(gid),
+				GroupID: new(gid),
 			})
 		}
 	}

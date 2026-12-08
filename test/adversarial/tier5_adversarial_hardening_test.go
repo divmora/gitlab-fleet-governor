@@ -20,7 +20,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -54,13 +54,13 @@ func TestTier5_Adversarial_RaceStress_100Goroutines(t *testing.T) {
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10, 20},
-				Recursive:       gogitlab.Ptr(false),
+				Recursive:       new(false),
 			},
 		},
 		Policies: config.PoliciesConfig{
 			PushRules: &config.PushRulesConfig{
 				AuthorEmailRegex: `@example\.com$`,
-				PreventSecrets:   gogitlab.Ptr(true),
+				PreventSecrets:   new(true),
 			},
 			ProtectedBranches: []config.ProtectedBranchRuleConfig{
 				{
@@ -294,7 +294,7 @@ func TestTier5_Adversarial_SimulatedContainerTimeouts(t *testing.T) {
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10, 20},
-				Recursive:       gogitlab.Ptr(true),
+				Recursive:       new(true),
 			},
 		},
 	}
@@ -652,12 +652,12 @@ func TestTier5_Adversarial_SecretLeakageAudit(t *testing.T) {
 		Version: "v1",
 		Settings: config.SettingsConfig{
 			Concurrency: 2,
-			DryRun:      gogitlab.Ptr(true),
+			DryRun:      new(true),
 		},
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10},
-				Recursive:       gogitlab.Ptr(false),
+				Recursive:       new(false),
 			},
 		},
 		Policies: config.PoliciesConfig{
@@ -666,27 +666,27 @@ func TestTier5_Adversarial_SecretLeakageAudit(t *testing.T) {
 					Key:              "GITLAB_API_SECRET",
 					Value:            sensitiveCanaries[0],
 					EnvironmentScope: "production",
-					Masked:           gogitlab.Ptr(true),
-					Protected:        gogitlab.Ptr(true),
+					Masked:           new(true),
+					Protected:        new(true),
 				},
 				{
 					Key:              "DATABASE_PASSWORD",
 					Value:            sensitiveCanaries[1],
 					EnvironmentScope: "production",
-					Masked:           gogitlab.Ptr(true),
-					Protected:        gogitlab.Ptr(true),
+					Masked:           new(true),
+					Protected:        new(true),
 				},
 				{
 					Key:              "AWS_ACCESS_KEY_ID",
 					Value:            sensitiveCanaries[2],
 					EnvironmentScope: "*",
-					Masked:           gogitlab.Ptr(true),
+					Masked:           new(true),
 				},
 				{
 					Key:              "AWS_SECRET_ACCESS_KEY",
 					Value:            sensitiveCanaries[3],
 					EnvironmentScope: "*",
-					Masked:           gogitlab.Ptr(true),
+					Masked:           new(true),
 				},
 			},
 		},
@@ -776,7 +776,7 @@ func TestTier5_Adversarial_SecretLeakageAudit(t *testing.T) {
 					{
 						Key:    "API_KEY",
 						Value:  "short", // < 8 characters
-						Masked: gogitlab.Ptr(true),
+						Masked: new(true),
 					},
 				},
 			},
@@ -808,7 +808,7 @@ func TestTier5_Adversarial_SubgroupCycleDetection(t *testing.T) {
 	selectors := config.TargetSelectors{
 		GroupSelector: &config.GroupSelector{
 			GroupIDsInclude: []int64{500},
-			Recursive:       gogitlab.Ptr(true),
+			Recursive:       new(true),
 		},
 	}
 

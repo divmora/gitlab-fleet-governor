@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
@@ -61,7 +61,7 @@ func (a *RepositoryFilesAuditor) AuditProject(ctx context.Context, client gl.Git
 			}
 		}
 
-		raw, resp, err := client.RepositoryFiles().GetRawFile(project.ID, cleanPath, &gitlab.GetRawFileOptions{Ref: gitlab.Ptr(targetBranch)}, gitlab.WithContext(ctx))
+		raw, resp, err := client.RepositoryFiles().GetRawFile(project.ID, cleanPath, &gitlab.GetRawFileOptions{Ref: new(targetBranch)}, gitlab.WithContext(ctx))
 		fileExists := true
 		if err != nil {
 			if (resp != nil && resp.StatusCode == 404) || strings.Contains(err.Error(), "404") {

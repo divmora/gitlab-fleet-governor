@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
@@ -480,8 +480,8 @@ func inspectApprovalRules(ctx context.Context, client glclient.GitLabClient, pro
 			settings.SelectiveCodeOwnerRemovals = ptrBool(app.SelectiveCodeOwnerRemovals)
 			hasSettings = true
 		}
-		if app.RequirePasswordToApprove {
-			settings.RequirePasswordToApprove = ptrBool(app.RequirePasswordToApprove)
+		if app.RequirePasswordToApprove { //nolint:staticcheck // SA1019: kept for compatibility with older GitLab versions.
+			settings.RequirePasswordToApprove = ptrBool(app.RequirePasswordToApprove) //nolint:staticcheck // SA1019: see above.
 			hasSettings = true
 		}
 		if hasSettings {
@@ -1492,8 +1492,8 @@ func ptrInt(i int64) *int64 { return &i }
 // containerNameRegexDelete returns the container expiration delete regex,
 // falling back to the legacy name_regex that GitLab treats as its alias.
 func containerNameRegexDelete(cep *gitlab.ContainerExpirationPolicy) string {
-	if cep.NameRegexDelete != "" {
-		return cep.NameRegexDelete
+	if cep.NameRegexDelete != "" { //nolint:staticcheck // SA1019: still set by older GitLab versions.
+		return cep.NameRegexDelete //nolint:staticcheck // SA1019: see above.
 	}
-	return cep.NameRegex //nolint:staticcheck // SA1019: legacy alias still returned by older GitLab versions.
+	return cep.NameRegex
 }

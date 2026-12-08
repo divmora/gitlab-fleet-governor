@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
 )

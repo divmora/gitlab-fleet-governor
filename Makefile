@@ -22,7 +22,7 @@ BUILD_DATE   ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 RELEASE_SIG  ?= none
 
 # Go Environment
-GO_MIN_VERSION := 1.26
+GO_MIN_VERSION := 1.27
 GO             ?= go
 GOFLAGS        ?=
 
@@ -51,11 +51,11 @@ all: check-go-version lint test build ## Run full lint, test suite, and local co
 # ==============================================================================
 
 .PHONY: check-go-version
-check-go-version: ## Verify installed Go version is >= 1.26
+check-go-version: ## Verify installed Go version is >= 1.27
 	@current_version=$$($(GO) version | awk '{print $$3}' | sed 's/go//'); \
 	major=$$(echo "$$current_version" | cut -d. -f1); \
 	minor=$$(echo "$$current_version" | cut -d. -f2); \
-	if [ "$$major" -lt 1 ] || { [ "$$major" -eq 1 ] && [ "$$minor" -lt 26 ]; }; then \
+	if [ "$$major" -lt 1 ] || { [ "$$major" -eq 1 ] && [ "$$minor" -lt 27 ]; }; then \
 		echo "ERROR: Go version $$current_version is below minimum required version $(GO_MIN_VERSION)"; \
 		exit 1; \
 	fi; \

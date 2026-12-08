@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -45,17 +45,17 @@ func TestWebhooksReconciler(t *testing.T) {
 				Webhooks: []config.WebhookConfig{
 					{
 						URL:                   "https://webhook.fleetcorp.com/events", // update triggers
-						PushEvents:            gogitlab.Ptr(true),
-						MergeRequestsEvents:   gogitlab.Ptr(true),
-						PipelineEvents:        gogitlab.Ptr(true),
-						EnableSSLVerification: gogitlab.Ptr(true),
+						PushEvents:            new(true),
+						MergeRequestsEvents:   new(true),
+						PipelineEvents:        new(true),
+						EnableSSLVerification: new(true),
 						SecretToken:           "secure-hmac-token",
 					},
 					{
 						URL:                   "https://security.fleetcorp.com/audit", // create
-						PushEvents:            gogitlab.Ptr(true),
-						TagPushEvents:         gogitlab.Ptr(true),
-						EnableSSLVerification: gogitlab.Ptr(true),
+						PushEvents:            new(true),
+						TagPushEvents:         new(true),
+						EnableSSLVerification: new(true),
 					},
 				},
 			},

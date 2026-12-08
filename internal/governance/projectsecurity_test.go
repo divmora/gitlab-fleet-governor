@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -42,11 +42,11 @@ func TestProjectSettings_SecurityFields(t *testing.T) {
 	rec := governance.NewProjectSettingsReconciler()
 	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{ProjectSettings: &config.ProjectSettingsConfig{
 		Visibility:                             "private",
-		PublicJobs:                             gogitlab.Ptr(false),
-		RequestAccessEnabled:                   gogitlab.Ptr(false),
+		PublicJobs:                             new(false),
+		RequestAccessEnabled:                   new(false),
 		ForkingAccessLevel:                     "private",
-		CIForwardDeploymentEnabled:             gogitlab.Ptr(true),
-		CIPushRepositoryForJobTokenAllowed:     gogitlab.Ptr(false),
+		CIForwardDeploymentEnabled:             new(true),
+		CIPushRepositoryForJobTokenAllowed:     new(false),
 		CIPipelineVariablesMinimumOverrideRole: "maintainer",
 		CIRestrictPipelineCancellationRole:     "maintainer",
 	}}}
@@ -94,10 +94,10 @@ func TestJobTokenScope_LimitAllowlistAndPrune(t *testing.T) {
 
 	rec := governance.NewJobTokenScopeReconciler()
 	cfg := jobTokenPolicy(&config.JobTokenScopeConfig{
-		LimitAccess:     gogitlab.Ptr(true),
+		LimitAccess:     new(true),
 		AllowedProjects: &[]string{"platform/core/cloud-infra", "101"}, // 101 is the project itself
 		AllowedGroups:   &[]string{"10"},
-		Prune:           gogitlab.Ptr(true),
+		Prune:           new(true),
 	})
 
 	plan, err := rec.Plan(ctx, client, proj, cfg)
@@ -161,7 +161,7 @@ func TestJobTokenScope_NotConfiguredAndGroups(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, governance.ActionNoop, plan.Action)
 
-	gplan, err := rec.PlanGroup(ctx, client, &gogitlab.Group{ID: 10, FullPath: "platform"}, jobTokenPolicy(&config.JobTokenScopeConfig{LimitAccess: gogitlab.Ptr(true)}))
+	gplan, err := rec.PlanGroup(ctx, client, &gogitlab.Group{ID: 10, FullPath: "platform"}, jobTokenPolicy(&config.JobTokenScopeConfig{LimitAccess: new(true)}))
 	require.NoError(t, err)
 	assert.Equal(t, governance.ActionSkipped, gplan.Action)
 }
@@ -170,7 +170,7 @@ func TestSecretPushProtection(t *testing.T) {
 	ctx := context.Background()
 	srv, client, proj := seededSecurityServer(t)
 	rec := governance.NewSecretPushProtectionReconciler()
-	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{SecretPushProtection: &config.SecretPushProtectionConfig{Enabled: gogitlab.Ptr(true)}}}
+	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{SecretPushProtection: &config.SecretPushProtectionConfig{Enabled: new(true)}}}
 
 	plan, err := rec.Plan(ctx, client, proj, cfg)
 	require.NoError(t, err)

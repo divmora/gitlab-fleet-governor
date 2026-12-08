@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/engine"
@@ -35,12 +35,12 @@ func setupTestEngine(t *testing.T, dryRun bool) (*engine.GovernanceEngine, *mock
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10},
-				Recursive:       gogitlab.Ptr(false),
+				Recursive:       new(false),
 			},
 		},
 		Policies: config.PoliciesConfig{
 			PushRules: &config.PushRulesConfig{
-				PreventSecrets: gogitlab.Ptr(true),
+				PreventSecrets: new(true),
 			},
 		},
 	}
@@ -144,7 +144,7 @@ func TestGovernanceEngine_ExecuteMethod(t *testing.T) {
 		Targets: config.TargetSelectors{
 			GroupSelector: &config.GroupSelector{
 				GroupIDsInclude: []int64{10},
-				Recursive:       gogitlab.Ptr(false),
+				Recursive:       new(false),
 			},
 		},
 	}

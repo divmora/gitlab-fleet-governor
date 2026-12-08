@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -143,13 +143,13 @@ func (r *ProjectSettingsReconciler) toEditProjectOptions(cfg *config.ProjectSett
 	editOpts := &gogitlab.EditProjectOptions{}
 
 	if cfg.DefaultBranch != "" {
-		editOpts.DefaultBranch = gogitlab.Ptr(cfg.DefaultBranch)
+		editOpts.DefaultBranch = new(cfg.DefaultBranch)
 	}
 	if cfg.SquashOption != "" {
-		editOpts.SquashOption = gogitlab.Ptr(gogitlab.SquashOptionValue(cfg.SquashOption))
+		editOpts.SquashOption = new(gogitlab.SquashOptionValue(cfg.SquashOption))
 	}
 	if cfg.MergeMethod != "" {
-		editOpts.MergeMethod = gogitlab.Ptr(gogitlab.MergeMethodValue(cfg.MergeMethod))
+		editOpts.MergeMethod = new(gogitlab.MergeMethodValue(cfg.MergeMethod))
 	}
 	if cfg.OnlyAllowMergeIfPipelineSucceeds != nil {
 		editOpts.OnlyAllowMergeIfPipelineSucceeds = cfg.OnlyAllowMergeIfPipelineSucceeds
@@ -170,26 +170,26 @@ func (r *ProjectSettingsReconciler) toEditProjectOptions(cfg *config.ProjectSett
 		editOpts.PrintingMergeRequestLinkEnabled = cfg.PrintingMergeRequestLinkEnabled
 	}
 	if cfg.AutoCancelPendingPipelines != "" {
-		editOpts.AutoCancelPendingPipelines = gogitlab.Ptr(cfg.AutoCancelPendingPipelines)
+		editOpts.AutoCancelPendingPipelines = new(cfg.AutoCancelPendingPipelines)
 	}
 	if cfg.AutoDevopsEnabled != nil {
 		editOpts.AutoDevopsEnabled = cfg.AutoDevopsEnabled
 	}
 	if cfg.Visibility != "" {
-		editOpts.Visibility = gogitlab.Ptr(gogitlab.VisibilityValue(cfg.Visibility))
+		editOpts.Visibility = new(gogitlab.VisibilityValue(cfg.Visibility))
 	}
 	editOpts.PublicJobs = cfg.PublicJobs
 	editOpts.RequestAccessEnabled = cfg.RequestAccessEnabled
 	if cfg.ForkingAccessLevel != "" {
-		editOpts.ForkingAccessLevel = gogitlab.Ptr(gogitlab.AccessControlValue(cfg.ForkingAccessLevel))
+		editOpts.ForkingAccessLevel = new(gogitlab.AccessControlValue(cfg.ForkingAccessLevel))
 	}
 	editOpts.CIForwardDeploymentEnabled = cfg.CIForwardDeploymentEnabled
 	editOpts.CIPushRepositoryForJobTokenAllowed = cfg.CIPushRepositoryForJobTokenAllowed
 	if cfg.CIPipelineVariablesMinimumOverrideRole != "" {
-		editOpts.CIPipelineVariablesMinimumOverrideRole = gogitlab.Ptr(cfg.CIPipelineVariablesMinimumOverrideRole)
+		editOpts.CIPipelineVariablesMinimumOverrideRole = new(cfg.CIPipelineVariablesMinimumOverrideRole)
 	}
 	if cfg.CIRestrictPipelineCancellationRole != "" {
-		editOpts.CIRestrictPipelineCancellationRole = gogitlab.Ptr(gogitlab.AccessControlValue(cfg.CIRestrictPipelineCancellationRole))
+		editOpts.CIRestrictPipelineCancellationRole = new(gogitlab.AccessControlValue(cfg.CIRestrictPipelineCancellationRole))
 	}
 
 	return editOpts

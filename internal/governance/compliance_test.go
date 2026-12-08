@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -65,7 +65,7 @@ func TestComplianceReconciler(t *testing.T) {
 		cfg := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				Compliance: &config.ComplianceConfig{
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 				},
 			},
 		}

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -69,7 +69,7 @@ func TestTargetBranchRulesReconciler(t *testing.T) {
 		cfg1 := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				TargetBranchRules: &config.TargetBranchRulesConfig{
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 					Rules: []config.TargetBranchRuleConfig{
 						{Name: "feature/*", TargetBranch: "develop"},
 						{Name: "hotfix/*", TargetBranch: "main"},
@@ -99,7 +99,7 @@ func TestTargetBranchRulesReconciler(t *testing.T) {
 		cfg2 := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				TargetBranchRules: &config.TargetBranchRulesConfig{
-					Prune: gogitlab.Ptr(true),
+					Prune: new(true),
 					Rules: []config.TargetBranchRuleConfig{
 						{Name: "feature/*", TargetBranch: "staging"},
 					},

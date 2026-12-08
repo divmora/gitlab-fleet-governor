@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -43,14 +43,14 @@ func TestRunnersReconciler(t *testing.T) {
 		cfg := &config.PolicyConfig{
 			Policies: config.PoliciesConfig{
 				Runners: &config.RunnersConfig{
-					SharedRunnersEnabled: gogitlab.Ptr(false),
-					GroupRunnersEnabled:  gogitlab.Ptr(true),
+					SharedRunnersEnabled: new(false),
+					GroupRunnersEnabled:  new(true),
 					Runners: []config.RunnerConfig{
 						{
 							ID:          1,
 							Description: "shared-runner-01",
-							Paused:      gogitlab.Ptr(true),
-							Locked:      gogitlab.Ptr(true),
+							Paused:      new(true),
+							Locked:      new(true),
 							TagList:     []string{"docker", "linux", "gpu"},
 							AccessLevel: "ref_protected",
 						},

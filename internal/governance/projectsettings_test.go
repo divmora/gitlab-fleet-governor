@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -46,14 +46,14 @@ func TestProjectSettingsReconciler(t *testing.T) {
 					DefaultBranch:                             "main",
 					SquashOption:                              "always",
 					MergeMethod:                               "ff",
-					OnlyAllowMergeIfPipelineSucceeds:          gogitlab.Ptr(true),
-					AllowMergeOnSkippedPipeline:               gogitlab.Ptr(false),
-					OnlyAllowMergeIfAllDiscussionsAreResolved: gogitlab.Ptr(true),
-					RemoveSourceBranchAfterMerge:              gogitlab.Ptr(true),
-					KeepLatestArtifact:                        gogitlab.Ptr(true),
-					PrintingMergeRequestLinkEnabled:           gogitlab.Ptr(true),
+					OnlyAllowMergeIfPipelineSucceeds:          new(true),
+					AllowMergeOnSkippedPipeline:               new(false),
+					OnlyAllowMergeIfAllDiscussionsAreResolved: new(true),
+					RemoveSourceBranchAfterMerge:              new(true),
+					KeepLatestArtifact:                        new(true),
+					PrintingMergeRequestLinkEnabled:           new(true),
 					AutoCancelPendingPipelines:                "enabled",
-					AutoDevopsEnabled:                         gogitlab.Ptr(false),
+					AutoDevopsEnabled:                         new(false),
 				},
 			},
 		}

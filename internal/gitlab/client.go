@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 	"golang.org/x/oauth2"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
@@ -843,7 +843,7 @@ func (s *defaultUsersService) CurrentUser(options ...gitlab.RequestOptionFunc) (
 func (s *defaultUsersService) ListUsers(opt *gitlab.ListUsersOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.User, *gitlab.Response, error) {
 	return s.client.Users.ListUsers(opt, options...)
 }
-func (s *defaultUsersService) GetUser(user int64, opt gitlab.GetUsersOptions, options ...gitlab.RequestOptionFunc) (*gitlab.User, *gitlab.Response, error) {
+func (s *defaultUsersService) GetUser(user int64, opt *gitlab.GetUserOptions, options ...gitlab.RequestOptionFunc) (*gitlab.User, *gitlab.Response, error) {
 	return s.client.Users.GetUser(user, opt, options...)
 }
 

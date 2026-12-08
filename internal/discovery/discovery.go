@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -364,7 +364,7 @@ func (dc *discoveryCoordinator) scanGroupProjects(
 				dc.client.Groups().ListGroupProjects,
 				group.ID,
 				gitlab.ListGroupProjectsOptions{
-					IncludeSubGroups: gitlab.Ptr(false), // Handled by group BFS traversal
+					IncludeSubGroups: new(false), // Handled by group BFS traversal
 				},
 				dc.streamOpts,
 			)

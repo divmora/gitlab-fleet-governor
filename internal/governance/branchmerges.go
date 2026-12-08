@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -66,9 +66,9 @@ func (r *BranchMergesReconciler) Plan(ctx context.Context, client gitlab.GitLabC
 
 		// Check for existing open MR
 		mrs, _, listErr := client.MergeRequests().ListProjectMergeRequests(project.ID, &gogitlab.ListProjectMergeRequestsOptions{
-			SourceBranch: gogitlab.Ptr(srcBranch),
-			TargetBranch: gogitlab.Ptr(tgtBranch),
-			State:        gogitlab.Ptr("opened"),
+			SourceBranch: new(srcBranch),
+			TargetBranch: new(tgtBranch),
+			State:        new("opened"),
 		}, gogitlab.WithContext(ctx))
 		if listErr != nil {
 			return nil, fmt.Errorf("failed to list merge requests on project %s: %w", project.PathWithNamespace, listErr)
@@ -167,9 +167,9 @@ func (r *BranchMergesReconciler) Apply(ctx context.Context, client gitlab.GitLab
 
 		// Check for existing open MR
 		mrs, _, listErr := client.MergeRequests().ListProjectMergeRequests(project.ID, &gogitlab.ListProjectMergeRequestsOptions{
-			SourceBranch: gogitlab.Ptr(srcBranch),
-			TargetBranch: gogitlab.Ptr(tgtBranch),
-			State:        gogitlab.Ptr("opened"),
+			SourceBranch: new(srcBranch),
+			TargetBranch: new(tgtBranch),
+			State:        new("opened"),
 		}, gogitlab.WithContext(ctx))
 		if listErr != nil {
 			err := fmt.Errorf("failed to list merge requests on project %s: %w", project.PathWithNamespace, listErr)
@@ -204,13 +204,13 @@ func (r *BranchMergesReconciler) Apply(ctx context.Context, client gitlab.GitLab
 			}
 
 			createOpts := &gogitlab.CreateMergeRequestOptions{
-				SourceBranch: gogitlab.Ptr(srcBranch),
-				TargetBranch: gogitlab.Ptr(tgtBranch),
-				Title:        gogitlab.Ptr(title),
-				Labels:       gogitlab.Ptr(gogitlab.LabelOptions(mrLabels)),
+				SourceBranch: new(srcBranch),
+				TargetBranch: new(tgtBranch),
+				Title:        new(title),
+				Labels:       new(gogitlab.LabelOptions(mrLabels)),
 			}
 			if rule.Description != "" {
-				createOpts.Description = gogitlab.Ptr(rule.Description)
+				createOpts.Description = new(rule.Description)
 			}
 			if rule.RemoveSourceBranch != nil {
 				createOpts.RemoveSourceBranch = rule.RemoveSourceBranch
@@ -333,7 +333,7 @@ func (r *BranchMergesReconciler) ApplyGroup(ctx context.Context, client gitlab.G
 // immediately without the legacy parameter.
 func autoMergeAcceptOptions(waitForPipeline bool) *gogitlab.AcceptMergeRequestOptions {
 	return &gogitlab.AcceptMergeRequestOptions{
-		AutoMerge:                 gogitlab.Ptr(waitForPipeline),
-		MergeWhenPipelineSucceeds: gogitlab.Ptr(waitForPipeline), //nolint:staticcheck // SA1019: older GitLab versions only understand this parameter.
+		AutoMerge:                 new(waitForPipeline),
+		MergeWhenPipelineSucceeds: new(waitForPipeline), //nolint:staticcheck // SA1019: older GitLab versions only understand this parameter.
 	}
 }

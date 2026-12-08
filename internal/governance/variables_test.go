@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -47,14 +47,14 @@ func TestVariablesReconciler(t *testing.T) {
 						Key:              "AWS_REGION",
 						Value:            "eu-west-1", // Changed from us-east-1 -> update
 						EnvironmentScope: "*",
-						Protected:        gogitlab.Ptr(true),
+						Protected:        new(true),
 					},
 					{
 						Key:              "SECRET_TOKEN_KEY",
 						Value:            "my-super-secret-12345", // sensitive -> redacted in diff
 						EnvironmentScope: "production",
-						Masked:           gogitlab.Ptr(true),
-						Protected:        gogitlab.Ptr(true),
+						Masked:           new(true),
+						Protected:        new(true),
 					},
 				},
 			},
@@ -99,7 +99,7 @@ func TestVariablesReconciler(t *testing.T) {
 						Key:              "GROUP_API_KEY",
 						Value:            "secret-api-key-999",
 						EnvironmentScope: "staging",
-						Masked:           gogitlab.Ptr(true),
+						Masked:           new(true),
 					},
 				},
 			},

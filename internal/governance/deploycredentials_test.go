@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
@@ -62,12 +62,12 @@ func TestDeployKeys_ManageDenyPushAndAge(t *testing.T) {
 
 	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{DeployKeys: &config.DeployKeysConfig{
 		Keys: []config.DeployKeyConfig{
-			{Title: "release", Key: release, CanPush: gogitlab.Ptr(true)}, // matched by fingerprint despite the title
+			{Title: "release", Key: release, CanPush: new(true)}, // matched by fingerprint despite the title
 			{Title: "deployer", Key: newKey},
 			{Title: "manual-only"}, // no public key: reported, never added
 		},
-		DenyPush:   gogitlab.Ptr(true),
-		MaxAgeDays: gogitlab.Ptr(90),
+		DenyPush:   new(true),
+		MaxAgeDays: new(90),
 	}}}
 	rec := governance.NewDeployKeysReconciler()
 
@@ -112,7 +112,7 @@ func TestDeployKeys_PruneAndTitleMatching(t *testing.T) {
 
 	cfg := &config.PolicyConfig{Policies: config.PoliciesConfig{DeployKeys: &config.DeployKeysConfig{
 		Keys:  []config.DeployKeyConfig{{Title: "ci reader"}},
-		Prune: gogitlab.Ptr(true),
+		Prune: new(true),
 	}}}
 	rec := governance.NewDeployKeysReconciler()
 	plan, err := rec.Plan(ctx, client, proj, cfg)
@@ -129,10 +129,10 @@ func TestDeployKeys_PruneAndTitleMatching(t *testing.T) {
 func tokenPolicy(revoke bool) *config.PolicyConfig {
 	return &config.PolicyConfig{Policies: config.PoliciesConfig{DeployTokens: &config.DeployTokensConfig{
 		AllowedScopes:      []string{"read_repository", "read_registry"},
-		RequireExpiresAt:   gogitlab.Ptr(true),
-		MaxExpirationDays:  gogitlab.Ptr(365),
-		RevokeExpired:      gogitlab.Ptr(revoke),
-		RevokeNoncompliant: gogitlab.Ptr(revoke),
+		RequireExpiresAt:   new(true),
+		MaxExpirationDays:  new(365),
+		RevokeExpired:      new(revoke),
+		RevokeNoncompliant: new(revoke),
 	}}}
 }
 

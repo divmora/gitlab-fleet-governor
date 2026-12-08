@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	gogitlab "gitlab.com/gitlab-org/api/client-go"
+	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
@@ -94,12 +94,12 @@ func (r *JobTokenScopeReconciler) Apply(ctx context.Context, client gitlab.GitLa
 	// Allowlist additions go first, so turning on the limit never locks out
 	// a project the policy means to keep.
 	for _, e := range plan.addProjects {
-		if _, _, err := svc.AddProjectToJobScopeAllowList(project.ID, &gogitlab.JobTokenInboundAllowOptions{TargetProjectID: gogitlab.Ptr(e.id)}, opt); err != nil {
+		if _, _, err := svc.AddProjectToJobScopeAllowList(project.ID, &gogitlab.JobTokenInboundAllowOptions{TargetProjectID: new(e.id)}, opt); err != nil {
 			return fail(fmt.Errorf("allow project %s: %w", e.path, err))
 		}
 	}
 	for _, e := range plan.addGroups {
-		if _, _, err := svc.AddGroupToJobTokenAllowlist(project.ID, &gogitlab.AddGroupToJobTokenAllowlistOptions{TargetGroupID: gogitlab.Ptr(e.id)}, opt); err != nil {
+		if _, _, err := svc.AddGroupToJobTokenAllowlist(project.ID, &gogitlab.AddGroupToJobTokenAllowlistOptions{TargetGroupID: new(e.id)}, opt); err != nil {
 			return fail(fmt.Errorf("allow group %s: %w", e.path, err))
 		}
 	}
