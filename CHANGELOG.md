@@ -7,6 +7,14 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.24.1](https://github.com/divmora/gitlab-fleet-governor/compare/v0.24.0...v0.24.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **operator:** mount the service account token so cluster-bound licenses verify ([#152](https://github.com/divmora/gitlab-fleet-governor/issues/152)) ([ae456ae](https://github.com/divmora/gitlab-fleet-governor/commit/ae456ae9ad1544875871043662b98ece8cd38822)), closes [#151](https://github.com/divmora/gitlab-fleet-governor/issues/151)
+* **release:** build GoReleaser binaries with the signed build date ([#149](https://github.com/divmora/gitlab-fleet-governor/issues/149)) ([5ab3ac5](https://github.com/divmora/gitlab-fleet-governor/commit/5ab3ac5f32ec5a49ed170990a5f256a91443819c))
+
 ## [0.24.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.23.0...v0.24.0) (2026-12-11)
 
 
