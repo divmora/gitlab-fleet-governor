@@ -658,3 +658,32 @@ func TestMergeCommand(t *testing.T) {
 		require.Len(t, mrs, 1)
 	})
 }
+
+func TestEnvInt(t *testing.T) {
+	cases := []struct {
+		name string
+		val  string
+		want int
+	}{
+		{"unset", "", 587},
+		{"valid", "465", 465},
+		{"padded", " 25 ", 25},
+		{"invalid", "smtp", 587},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GFG_TEST_ENV_INT", tc.val)
+			if got := envInt("GFG_TEST_ENV_INT", 587); got != tc.want {
+				t.Fatalf("envInt(%q) = %d, want %d", tc.val, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAuditSMTPPortFromEnv(t *testing.T) {
+	t.Setenv("SMTP_PORT", "2525")
+	cmd := newAuditCmd()
+	if got := cmd.Flags().Lookup("smtp-port").DefValue; got != "2525" {
+		t.Fatalf("smtp-port default = %s, want 2525", got)
+	}
+}

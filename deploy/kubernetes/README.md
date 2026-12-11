@@ -2,6 +2,8 @@
 
 This directory provides production-grade manifests for deploying **GitLab Fleet Governor** on Kubernetes as scheduled CronJobs.
 
+> Prefer Helm? The [Helm chart](../helm/gitlab-fleet-governor/) deploys the same CronJobs with configurable schedules, policy source, existing Secrets and IRSA annotations.
+
 ---
 
 ## Architecture Overview

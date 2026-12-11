@@ -1,0 +1,24 @@
+GitLab Fleet Governor is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Scheduled jobs:
+{{- range $name, $job := .Values.cronJobs }}
+{{- if and $job $job.enabled }}
+{{- /* jobDefaults with the job's keys laid on top (shallow: a job's block replaces the default block whole) */}}
+{{- $j := deepCopy $.Values.jobDefaults }}
+{{- range $k, $v := $job }}{{ $_ := set $j $k $v }}{{ end }}
+  - {{ printf "%s-%s" (include "gfg.fullname" $) $name | trunc 52 | trimSuffix "-" }}: {{ $j.subcommand }} on "{{ $j.schedule }}"{{ if $j.timeZone }} ({{ $j.timeZone }}){{ end }}{{ if eq (toString $j.dryRun) "true" }} [dry-run]{{ else if eq (toString $j.dryRun) "false" }} [APPLIES CHANGES]{{ end }}{{ if $j.suspend }} [suspended]{{ end }}
+{{- end }}
+{{- end }}
+
+Policy source: {{ if .Values.policy.s3Uri }}{{ .Values.policy.s3Uri }}{{ else }}ConfigMap {{ include "gfg.policyConfigMapName" . }}{{ end }}
+Credentials:   Secret {{ include "gfg.secretName" . }}
+
+Validate the policy offline:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Trigger a job now instead of waiting for its schedule:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "gfg.fullname" . }}-audit manual-audit-$(date +%s)
+{{- if eq (toString (index .Values.cronJobs "enforce" | default dict).dryRun) "true" }}
+
+The enforce job runs with --dry-run=true. Set cronJobs.enforce.dryRun=false to apply changes to GitLab.
+{{- end }}

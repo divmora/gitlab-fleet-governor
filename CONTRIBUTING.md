@@ -64,6 +64,7 @@ go vet ./...
 | `make test` | Run test suite with race detector and coverage |
 | `make test-coverage` / `make cover` | Generate HTML code coverage report |
 | `make fmt` | Format Go source code (`gofmt` and `goimports`) |
+| `make helm-lint` | Lint, render and schema-check the Helm chart and validate its default policy (needs `helm`, `kubeconform`) |
 | `make lint` | Run `golangci-lint` static analysis |
 | `make dev-setup` | Tidy and verify Go module dependencies |
 | `make build-lambda` / `make lambda-package` | Build AWS Lambda custom runtime bootstrap bundle |

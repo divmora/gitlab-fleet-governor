@@ -19,3 +19,12 @@ jobs:
     uses: divmora/.github/.github/workflows/cfn-ci.yml@main
     with:
       template-directory: 'deploy/cloudformation'
+
+  helm-ci:
+    uses: divmora/.github/.github/workflows/helm-ci.yml@main
+    with:
+      chart-directory: 'deploy/helm/gitlab-fleet-governor'
+      go-version-file: 'go.mod'
+      # Checks that the chart's default policy passes `validate` and that
+      # missing credentials fail the render.
+      extra-command: 'scripts/helm-check.sh --policy-only'

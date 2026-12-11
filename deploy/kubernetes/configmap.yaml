@@ -9,8 +9,7 @@ metadata:
     app.kubernetes.io/part-of: fleet-governance
 data:
   policy.yaml: |
-    version: "1.0"
-    name: "production-fleet-governance"
+    version: "v1"
 
     settings:
       dry_run: true
@@ -24,17 +23,20 @@ data:
         timeout_seconds: 60
 
     targets:
-      group_paths_include:
-        - "my-organization"
-      project_filters:
-        include_archived: false
-        visibility: ["private", "internal"]
+      group_selector:
+        group_paths_include:
+          - "my-organization"
+        recursive: true
+      project_selector:
+        archived: false
 
-    operations:
+    policies:
       protected_branches:
         - name: "main"
-          push_access_level: 40       # Maintainer only
-          merge_access_level: 30      # Developer +
+          allowed_to_push:
+            - access_level: 40      # Maintainer only
+          allowed_to_merge:
+            - access_level: 30      # Developer +
           allow_force_push: false
           code_owner_approval_required: true
 
@@ -42,4 +44,4 @@ data:
         prevent_secrets: true
         reject_unsigned_commits: true
         commit_message_regex: "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(.+\\))?: .+"
-        max_file_size_mb: 25
+        max_file_size: 25
