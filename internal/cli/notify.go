@@ -18,6 +18,8 @@ func addNotifyFlags(cmd *cobra.Command, o *notify.Overrides) {
 	f.StringVar(&o.SlackWebhook, "notify-slack-webhook", "", "Slack incoming webhook URL (prefer "+notify.EnvSlackWebhook+": flag values show up in shell history)")
 	f.StringVar(&o.SlackChannel, "notify-slack-channel", "", "Slack channel override, e.g. #security-alerts")
 	f.StringVar(&o.TeamsWebhook, "notify-teams-webhook", "", "Microsoft Teams Workflows webhook URL (prefer "+notify.EnvTeamsWebhook+")")
+	f.StringVar(&o.GoogleChatWebhook, "notify-google-chat-webhook", "", "Google Chat space webhook URL (prefer "+notify.EnvGoogleChatWebhook+")")
+	f.StringVar(&o.GoogleChatThreadKey, "notify-google-chat-thread-key", "", "Google Chat thread key: post every summary as a reply in one thread")
 	f.StringVar(&o.SNSTopicARN, "notify-sns-topic-arn", "", "AWS SNS topic ARN to publish the JSON summary to")
 	f.StringVar(&o.WebhookURL, "notify-webhook-url", "", "HTTPS endpoint to POST the JSON summary to (prefer "+notify.EnvWebhookURL+")")
 	f.StringVar(&o.MinSeverity, "notify-min-severity", "", "Minimum severity that triggers a notification: info, warning (default) or critical")

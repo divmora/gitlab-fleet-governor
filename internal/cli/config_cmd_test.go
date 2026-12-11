@@ -13,6 +13,10 @@ import (
 
 const renderPolicy = `
 version: "v1"
+settings:
+  notifications:
+    google_chat: { webhook_url: "https://chat.googleapis.com/v1/spaces/AAA/messages?key=k&token=gchat-secret", thread_key: fleet }
+    slack: { webhook_url: "https://hooks.slack.com/services/T/B/slack-secret" }
 instances:
   - name: saas
     token: glpat-saas-secret
@@ -54,7 +58,8 @@ func TestConfigRender(t *testing.T) {
 	assert.Contains(t, out, "instance: onprem")
 	assert.Contains(t, out, "max_file_size: 50")
 	assert.Contains(t, out, "eu-west-1", "unmasked values are shown")
-	for _, secret := range []string{"glpat-saas-secret", "glpat-onprem-secret", "masked-secret", "hook-secret"} {
+	assert.Contains(t, out, "thread_key: fleet")
+	for _, secret := range []string{"glpat-saas-secret", "glpat-onprem-secret", "masked-secret", "hook-secret", "gchat-secret", "slack-secret"} {
 		assert.NotContains(t, out, secret)
 	}
 

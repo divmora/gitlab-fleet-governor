@@ -10,22 +10,26 @@ import (
 // the policy does. Prefer these (or ${VAR} in the policy) to flags: flag
 // values end up in shell history and process listings.
 const (
-	EnvSlackWebhook = "GLFG_SLACK_WEBHOOK_URL"
-	EnvSlackChannel = "GLFG_SLACK_CHANNEL"
-	EnvTeamsWebhook = "GLFG_TEAMS_WEBHOOK_URL"
-	EnvSNSTopicARN  = "GLFG_SNS_TOPIC_ARN"
-	EnvWebhookURL   = "GLFG_NOTIFY_WEBHOOK_URL"
-	EnvMinSeverity  = "GLFG_NOTIFY_MIN_SEVERITY"
+	EnvSlackWebhook        = "GLFG_SLACK_WEBHOOK_URL"
+	EnvSlackChannel        = "GLFG_SLACK_CHANNEL"
+	EnvTeamsWebhook        = "GLFG_TEAMS_WEBHOOK_URL"
+	EnvGoogleChatWebhook   = "GLFG_GOOGLE_CHAT_WEBHOOK_URL"
+	EnvGoogleChatThreadKey = "GLFG_GOOGLE_CHAT_THREAD_KEY"
+	EnvSNSTopicARN         = "GLFG_SNS_TOPIC_ARN"
+	EnvWebhookURL          = "GLFG_NOTIFY_WEBHOOK_URL"
+	EnvMinSeverity         = "GLFG_NOTIFY_MIN_SEVERITY"
 )
 
 // Overrides are channel settings from CLI flags.
 type Overrides struct {
-	SlackWebhook string
-	SlackChannel string
-	TeamsWebhook string
-	SNSTopicARN  string
-	WebhookURL   string
-	MinSeverity  string
+	SlackWebhook        string
+	SlackChannel        string
+	TeamsWebhook        string
+	GoogleChatWebhook   string
+	GoogleChatThreadKey string
+	SNSTopicARN         string
+	WebhookURL          string
+	MinSeverity         string
 }
 
 // Resolve combines flags, the policy's settings.notifications and the
@@ -58,6 +62,10 @@ func Resolve(policy *config.NotificationsConfig, o Overrides, lookup func(string
 			t := *cp.Teams
 			cp.Teams = &t
 		}
+		if cp.GoogleChat != nil {
+			g := *cp.GoogleChat
+			cp.GoogleChat = &g
+		}
 		if cp.SNS != nil {
 			s := *cp.SNS
 			cp.SNS = &s
@@ -87,6 +95,21 @@ func Resolve(policy *config.NotificationsConfig, o Overrides, lookup func(string
 		}
 		out.Teams.WebhookURL = pick(v, EnvTeamsWebhook)
 	}
+	if v := strings.TrimSpace(o.GoogleChatWebhook); v != "" || (out.GoogleChat == nil && env(EnvGoogleChatWebhook) != "") {
+		if out.GoogleChat == nil {
+			out.GoogleChat = &config.GoogleChatNotifyConfig{}
+		}
+		out.GoogleChat.WebhookURL = pick(v, EnvGoogleChatWebhook)
+	}
+	if out.GoogleChat != nil {
+		// A flag wins; the environment only fills a thread key the policy
+		// leaves unset.
+		if k := strings.TrimSpace(o.GoogleChatThreadKey); k != "" {
+			out.GoogleChat.ThreadKey = k
+		} else if out.GoogleChat.ThreadKey == "" {
+			out.GoogleChat.ThreadKey = env(EnvGoogleChatThreadKey)
+		}
+	}
 	if v := strings.TrimSpace(o.SNSTopicARN); v != "" || (out.SNS == nil && env(EnvSNSTopicARN) != "") {
 		if out.SNS == nil {
 			out.SNS = &config.SNSNotifyConfig{}
@@ -107,6 +130,9 @@ func Resolve(policy *config.NotificationsConfig, o Overrides, lookup func(string
 		if out.Teams != nil && out.Teams.MinSeverity == "" {
 			out.Teams.MinSeverity = min
 		}
+		if out.GoogleChat != nil && out.GoogleChat.MinSeverity == "" {
+			out.GoogleChat.MinSeverity = min
+		}
 		if out.SNS != nil && out.SNS.MinSeverity == "" {
 			out.SNS.MinSeverity = min
 		}
@@ -115,7 +141,7 @@ func Resolve(policy *config.NotificationsConfig, o Overrides, lookup func(string
 		}
 		if strings.TrimSpace(o.MinSeverity) != "" {
 			// An explicit flag overrides every channel.
-			for _, p := range []*string{minPtr(out.Slack), minPtrT(out.Teams), minPtrS(out.SNS), minPtrW(out.Webhook)} {
+			for _, p := range []*string{minPtr(out.Slack), minPtrT(out.Teams), minPtrG(out.GoogleChat), minPtrS(out.SNS), minPtrW(out.Webhook)} {
 				if p != nil {
 					*p = strings.TrimSpace(o.MinSeverity)
 				}
@@ -140,6 +166,9 @@ func Features(n *config.NotificationsConfig) []string {
 	if n.Teams != nil {
 		f = append(f, "notify.teams")
 	}
+	if n.GoogleChat != nil {
+		f = append(f, "notify.google_chat")
+	}
 	if n.SNS != nil {
 		f = append(f, "notify.sns")
 	}
@@ -157,6 +186,13 @@ func minPtr(c *config.SlackNotifyConfig) *string {
 }
 
 func minPtrT(c *config.TeamsNotifyConfig) *string {
+	if c == nil {
+		return nil
+	}
+	return &c.MinSeverity
+}
+
+func minPtrG(c *config.GoogleChatNotifyConfig) *string {
 	if c == nil {
 		return nil
 	}

@@ -45,8 +45,8 @@ func newConfigRenderCmd() *cobra.Command {
 settings, targets and policy overrides, and prints the policy that each
 instance is governed with. It makes no API calls.
 
-GitLab tokens, the licence key, webhook secret tokens and the values of
-masked variables are shown as "` + redacted + `".`,
+GitLab tokens, the licence key, webhook secret tokens, notification
+webhook URLs and the values of masked variables are shown as "` + redacted + `".`,
 		Example: `  # Effective policy for every instance
   gitlab-fleet-governor config render -c policy.yaml
 
@@ -111,6 +111,8 @@ func renderRun(run config.InstanceRun) RenderedPolicy {
 		c.Settings.License.Key = redacted
 	}
 
+	c.Settings.Notifications = redactNotifications(c.Settings.Notifications)
+
 	if len(c.Policies.Variables) > 0 {
 		vars := make([]config.VariableConfig, len(c.Policies.Variables))
 		copy(vars, c.Policies.Variables)
@@ -133,6 +135,42 @@ func renderRun(run config.InstanceRun) RenderedPolicy {
 	}
 
 	return RenderedPolicy{Instance: run.Name, PolicyConfig: c}
+}
+
+// redactNotifications returns a copy of n with webhook URLs, which carry
+// credentials, replaced.
+func redactNotifications(n *config.NotificationsConfig) *config.NotificationsConfig {
+	if n == nil {
+		return nil
+	}
+	cp := *n
+	mask := func(v string) string {
+		if v == "" {
+			return v
+		}
+		return redacted
+	}
+	if cp.Slack != nil {
+		s := *cp.Slack
+		s.WebhookURL = mask(s.WebhookURL)
+		cp.Slack = &s
+	}
+	if cp.Teams != nil {
+		t := *cp.Teams
+		t.WebhookURL = mask(t.WebhookURL)
+		cp.Teams = &t
+	}
+	if cp.GoogleChat != nil {
+		g := *cp.GoogleChat
+		g.WebhookURL = mask(g.WebhookURL)
+		cp.GoogleChat = &g
+	}
+	if cp.Webhook != nil {
+		w := *cp.Webhook
+		w.URL = mask(w.URL)
+		cp.Webhook = &w
+	}
+	return &cp
 }
 
 func writeRendered(w io.Writer, docs []RenderedPolicy, format string) error {

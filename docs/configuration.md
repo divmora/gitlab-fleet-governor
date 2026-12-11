@@ -75,7 +75,7 @@ Configurations are resolved in the following priority order:
 
 ### `settings.notifications`
 
-Sends a summary after `run`, `audit` and each Lambda run to Slack, Microsoft Teams, AWS SNS or any HTTPS endpoint (Pro, features `notify.slack`, `notify.teams`, `notify.sns`, `notify.webhook`).
+Sends a summary after `run`, `audit` and each Lambda run to Slack, Microsoft Teams, Google Chat, AWS SNS or any HTTPS endpoint (Pro, features `notify.slack`, `notify.teams`, `notify.google_chat`, `notify.sns`, `notify.webhook`).
 
 ```yaml
 settings:
@@ -87,6 +87,10 @@ settings:
     teams:
       webhook_url: "${TEAMS_WEBHOOK_URL}"   # Teams Workflows webhook (Adaptive Card)
       min_severity: critical
+    google_chat:
+      webhook_url: "${GOOGLE_CHAT_WEBHOOK_URL}"  # space webhook (cardsV2 card)
+      thread_key: "fleet-governor"          # optional: reply in one thread
+      min_severity: warning
     sns:
       topic_arn: "arn:aws:sns:us-east-1:123456789012:governance-alerts"
     webhook:
@@ -103,11 +107,13 @@ settings:
 
 A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. Each message lists the counts and the five most severe items at or above the threshold. SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, `counts`, `items`, ...).
 
-**Flags and environment.** `run` and `audit` also take `--notify-slack-webhook`, `--notify-slack-channel`, `--notify-teams-webhook`, `--notify-sns-topic-arn`, `--notify-webhook-url` and `--notify-min-severity`. Precedence is flag, then policy, then environment. The environment variables are `GLFG_SLACK_WEBHOOK_URL`, `GLFG_SLACK_CHANNEL`, `GLFG_TEAMS_WEBHOOK_URL`, `GLFG_SNS_TOPIC_ARN`, `GLFG_NOTIFY_WEBHOOK_URL` and `GLFG_NOTIFY_MIN_SEVERITY`. A `--notify-min-severity` flag applies to every channel.
+**Google Chat.** Create the webhook in the space under *Apps & integrations > Webhooks*; the URL must be `https://chat.googleapis.com/v1/spaces/...` and holds the space's `key` and `token`. Each summary is a card with the headline and a severity icon, the counts, the findings and a footer with the command, mode, instances and run time; mobile notifications show the headline. With `thread_key`, every summary is posted as a reply in the thread with that key (`messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`), and a new thread is started if it no longer exists. Without it, each summary starts a new thread.
+
+**Flags and environment.** `run` and `audit` also take `--notify-slack-webhook`, `--notify-slack-channel`, `--notify-teams-webhook`, `--notify-google-chat-webhook`, `--notify-google-chat-thread-key`, `--notify-sns-topic-arn`, `--notify-webhook-url` and `--notify-min-severity`. Precedence is flag, then policy, then environment. The environment variables are `GLFG_SLACK_WEBHOOK_URL`, `GLFG_SLACK_CHANNEL`, `GLFG_TEAMS_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_THREAD_KEY`, `GLFG_SNS_TOPIC_ARN`, `GLFG_NOTIFY_WEBHOOK_URL` and `GLFG_NOTIFY_MIN_SEVERITY`. A `--notify-min-severity` flag applies to every channel.
 
 > [!IMPORTANT]
 > Webhook URLs are credentials. Keep them in the environment or in `${VAR}` references, not in the policy file or on the command line, where they end up in shell history and process listings.
-> - Only `https://` URLs are accepted, redirects are not followed, and URLs are never logged or echoed in errors.
+> - Only `https://` URLs are accepted, redirects are not followed, and URLs are never logged or echoed in errors. `config render` shows them as `<redacted>`.
 > - Each request times out after 5 seconds. A failed notification is logged as a warning and never changes the command's exit code.
 > - For SNS, the AWS credentials need `sns:Publish` on the topic. The region is taken from the ARN.
 > - On Lambda, notification targets come only from the function's `GLFG_*` environment variables. `settings.notifications` in any config is ignored there, and an event-supplied config that sets it is rejected (see [lambda.md](lambda.md)).

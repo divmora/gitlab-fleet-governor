@@ -1,5 +1,5 @@
 // Package notify sends run and audit summaries to Slack, Microsoft Teams,
-// AWS SNS and generic webhooks.
+// Google Chat, AWS SNS and generic webhooks.
 package notify
 
 import (

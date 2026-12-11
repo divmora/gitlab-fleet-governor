@@ -16,10 +16,11 @@ const (
 // NotificationsConfig lists the channels that receive run and audit
 // summaries. Webhook URLs are secrets: set them with ${VAR}.
 type NotificationsConfig struct {
-	Slack   *SlackNotifyConfig   `yaml:"slack,omitempty" json:"slack,omitempty"`
-	Teams   *TeamsNotifyConfig   `yaml:"teams,omitempty" json:"teams,omitempty"`
-	SNS     *SNSNotifyConfig     `yaml:"sns,omitempty" json:"sns,omitempty"`
-	Webhook *WebhookNotifyConfig `yaml:"webhook,omitempty" json:"webhook,omitempty"`
+	Slack      *SlackNotifyConfig      `yaml:"slack,omitempty" json:"slack,omitempty"`
+	Teams      *TeamsNotifyConfig      `yaml:"teams,omitempty" json:"teams,omitempty"`
+	GoogleChat *GoogleChatNotifyConfig `yaml:"google_chat,omitempty" json:"google_chat,omitempty"`
+	SNS        *SNSNotifyConfig        `yaml:"sns,omitempty" json:"sns,omitempty"`
+	Webhook    *WebhookNotifyConfig    `yaml:"webhook,omitempty" json:"webhook,omitempty"`
 }
 
 // SlackNotifyConfig posts to a Slack incoming webhook.
@@ -36,6 +37,19 @@ type TeamsNotifyConfig struct {
 	MinSeverity string `yaml:"min_severity,omitempty" json:"min_severity,omitempty"`
 }
 
+// GoogleChatNotifyConfig posts a card to a Google Chat space webhook.
+// The webhook URL carries the space's key and token, so it is a secret.
+type GoogleChatNotifyConfig struct {
+	WebhookURL string `yaml:"webhook_url" json:"webhook_url"`
+	// ThreadKey groups every message in one thread. Without it each
+	// summary starts a new thread.
+	ThreadKey   string `yaml:"thread_key,omitempty" json:"thread_key,omitempty"`
+	MinSeverity string `yaml:"min_severity,omitempty" json:"min_severity,omitempty"`
+}
+
+// GoogleChatHost is the only host Google Chat webhooks are served from.
+const GoogleChatHost = "chat.googleapis.com"
+
 // SNSNotifyConfig publishes the JSON summary to an AWS SNS topic.
 type SNSNotifyConfig struct {
 	TopicARN    string `yaml:"topic_arn" json:"topic_arn"`
@@ -50,7 +64,7 @@ type WebhookNotifyConfig struct {
 
 // IsEmpty reports whether no channel is configured.
 func (n *NotificationsConfig) IsEmpty() bool {
-	return n == nil || (n.Slack == nil && n.Teams == nil && n.SNS == nil && n.Webhook == nil)
+	return n == nil || (n.Slack == nil && n.Teams == nil && n.GoogleChat == nil && n.SNS == nil && n.Webhook == nil)
 }
 
 // NotifySeverityRank orders severities; unknown values rank as warning,
@@ -99,6 +113,16 @@ func validateNotifications(n *NotificationsConfig, prefix string, errs *Validati
 	if n.Teams != nil {
 		httpsURL("teams.webhook_url", n.Teams.WebhookURL)
 		severity("teams.min_severity", n.Teams.MinSeverity)
+	}
+	if n.GoogleChat != nil {
+		v := strings.TrimSpace(n.GoogleChat.WebhookURL)
+		httpsURL("google_chat.webhook_url", v)
+		if u, err := url.Parse(v); v != "" && err == nil && u.Scheme == "https" && u.Host != "" {
+			if !strings.EqualFold(u.Host, GoogleChatHost) || !strings.HasPrefix(u.Path, "/v1/spaces/") {
+				add("google_chat.webhook_url", "must be a Google Chat webhook URL (https://"+GoogleChatHost+"/v1/spaces/...)", nil)
+			}
+		}
+		severity("google_chat.min_severity", n.GoogleChat.MinSeverity)
 	}
 	if n.Webhook != nil {
 		httpsURL("webhook.url", n.Webhook.URL)
