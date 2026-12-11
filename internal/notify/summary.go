@@ -11,6 +11,7 @@ import (
 	"github.com/divmora/gitlab-fleet-governor/internal/audit"
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/engine"
+	"github.com/divmora/gitlab-fleet-governor/pkg/version"
 )
 
 // MaxItems is the number of findings included in a notification.
@@ -85,6 +86,7 @@ func (s *Summary) ForChannel(min string) *Summary {
 func newSummary(command, mode string) *Summary {
 	return &Summary{
 		Tool:        "gitlab-fleet-governor",
+		Version:     version.Version,
 		Command:     command,
 		Mode:        mode,
 		Severity:    config.NotifyInfo,
@@ -196,7 +198,9 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 		s.finish()
 		return s
 	}
-	s.Version = rep.GovernorVersion
+	if rep.GovernorVersion != "" {
+		s.Version = rep.GovernorVersion
+	}
 	s.Scanned = rep.Summary.TotalProjectsScanned
 	s.Violations = rep.Summary.TotalViolations
 	for _, in := range rep.Instances {

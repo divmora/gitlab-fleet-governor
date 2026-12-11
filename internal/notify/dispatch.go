@@ -206,41 +206,28 @@ var slackEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 // such as <!channel>.
 func slackText(s string) string { return slackEscaper.Replace(s) }
 
-func colour(severity string) string {
-	switch severity {
-	case config.NotifyCritical:
-		return "#D93025"
-	case config.NotifyWarning:
-		return "#F2A600"
-	default:
-		return "#2E7D32"
-	}
-}
-
 func slackPayload(s *Summary, channel string) map[string]any {
-	fields := []map[string]any{
-		{"type": "mrkdwn", "text": fmt.Sprintf("*Critical*\n%d", s.Counts[config.NotifyCritical])},
-		{"type": "mrkdwn", "text": fmt.Sprintf("*Warning*\n%d", s.Counts[config.NotifyWarning])},
-		{"type": "mrkdwn", "text": fmt.Sprintf("*Scanned*\n%d", s.Scanned)},
-		{"type": "mrkdwn", "text": fmt.Sprintf("*Mode*\n%s", s.Mode)},
+	var fields []map[string]any
+	for _, f := range stats(s) {
+		fields = append(fields, map[string]any{"type": "mrkdwn", "text": fmt.Sprintf("*%s*\n%s", f.Title, slackText(f.Value))})
 	}
 	blocks := []map[string]any{
-		{"type": "header", "text": map[string]any{"type": "plain_text", "text": truncateText(s.Headline(), 150)}},
+		{"type": "header", "text": map[string]any{"type": "plain_text", "text": truncateText(title(s), 150)}},
+		{"type": "context", "elements": []map[string]any{{"type": "mrkdwn", "text": subtitle(s)}}},
 		{"type": "section", "fields": fields},
 	}
 	if len(s.Items) > 0 {
-		var lines []string
+		lines := []string{"*Findings*"}
 		for _, it := range s.Items {
-			lines = append(lines, fmt.Sprintf("• *%s* `%s` %s: %s", strings.ToUpper(it.Severity), slackText(it.Source), slackText(it.Target), slackText(truncateText(it.Message, 200))))
+			sev, src, target, msg := findingParts(it)
+			lines = append(lines, fmt.Sprintf("*%s* %s · %s: %s", sev, slackText(src), slackText(target), slackText(msg)))
 		}
-		if more := s.TotalItems - len(s.Items); more > 0 {
-			lines = append(lines, fmt.Sprintf("…and %d more", more))
+		if more := moreLine(s); more != "" {
+			lines = append(lines, "_"+more+"_")
 		}
 		blocks = append(blocks, map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": truncateText(strings.Join(lines, "\n"), 2900)}})
 	}
-	if ctx := contextLine(s); ctx != "" {
-		blocks = append(blocks, map[string]any{"type": "context", "elements": []map[string]any{{"type": "mrkdwn", "text": slackText(ctx)}}})
-	}
+	blocks = append(blocks, map[string]any{"type": "context", "elements": []map[string]any{{"type": "mrkdwn", "text": "_" + slackText(footer(s)) + "_"}}})
 	payload := map[string]any{
 		"text":        s.Headline(),
 		"attachments": []map[string]any{{"color": colour(s.Severity), "blocks": blocks}},
@@ -249,20 +236,6 @@ func slackPayload(s *Summary, channel string) map[string]any {
 		payload["channel"] = channel
 	}
 	return payload
-}
-
-func contextLine(s *Summary) string {
-	var parts []string
-	if len(s.Instances) > 0 {
-		parts = append(parts, "Instances: "+strings.Join(s.Instances, ", "))
-	}
-	if s.ReportPath != "" {
-		parts = append(parts, "Report: "+s.ReportPath)
-	}
-	if s.Version != "" {
-		parts = append(parts, "Version "+s.Version)
-	}
-	return strings.Join(parts, " | ")
 }
 
 // ----------------------------------------------------------------------------
@@ -277,27 +250,29 @@ func teamsText(s string) string { return teamsEscaper.Replace(s) }
 
 func teamsPayload(s *Summary) map[string]any {
 	style := map[string]string{config.NotifyCritical: "attention", config.NotifyWarning: "warning", config.NotifyInfo: "good"}[s.Severity]
+	var facts []map[string]string
+	for _, f := range stats(s) {
+		facts = append(facts, map[string]string{"title": f.Title, "value": f.Value})
+	}
 	body := []map[string]any{
-		{"type": "TextBlock", "text": teamsText(s.Headline()), "weight": "Bolder", "size": "Medium", "wrap": true, "color": style},
-		{"type": "FactSet", "facts": []map[string]string{
-			{"title": "Critical", "value": fmt.Sprint(s.Counts[config.NotifyCritical])},
-			{"title": "Warning", "value": fmt.Sprint(s.Counts[config.NotifyWarning])},
-			{"title": "Scanned", "value": fmt.Sprint(s.Scanned)},
-			{"title": "Mode", "value": s.Mode},
-		}},
+		{"type": "TextBlock", "text": teamsText(title(s)), "weight": "Bolder", "size": "Medium", "wrap": true, "color": style},
+		{"type": "TextBlock", "text": subtitle(s), "isSubtle": true, "spacing": "None"},
+		{"type": "FactSet", "facts": facts},
 	}
-	for _, it := range s.Items {
-		body = append(body, map[string]any{
-			"type": "TextBlock", "wrap": true, "spacing": "Small",
-			"text": fmt.Sprintf("**%s** %s · %s: %s", strings.ToUpper(it.Severity), teamsText(it.Source), teamsText(it.Target), teamsText(truncateText(it.Message, 200))),
-		})
+	if len(s.Items) > 0 {
+		body = append(body, map[string]any{"type": "TextBlock", "text": "Findings", "weight": "Bolder", "separator": true})
+		for _, it := range s.Items {
+			sev, src, target, msg := findingParts(it)
+			body = append(body, map[string]any{
+				"type": "TextBlock", "wrap": true, "spacing": "Small",
+				"text": fmt.Sprintf("**%s** %s · %s: %s", sev, teamsText(src), teamsText(target), teamsText(msg)),
+			})
+		}
+		if more := moreLine(s); more != "" {
+			body = append(body, map[string]any{"type": "TextBlock", "text": more, "isSubtle": true})
+		}
 	}
-	if more := s.TotalItems - len(s.Items); more > 0 {
-		body = append(body, map[string]any{"type": "TextBlock", "text": fmt.Sprintf("…and %d more", more), "isSubtle": true})
-	}
-	if ctx := contextLine(s); ctx != "" {
-		body = append(body, map[string]any{"type": "TextBlock", "text": teamsText(ctx), "isSubtle": true, "wrap": true, "size": "Small"})
-	}
+	body = append(body, map[string]any{"type": "TextBlock", "text": "_" + teamsText(footer(s)) + "_", "isSubtle": true, "wrap": true, "size": "Small", "separator": true})
 	return map[string]any{
 		"type": "message",
 		"attachments": []map[string]any{{
@@ -320,17 +295,6 @@ func teamsPayload(s *Summary) map[string]any {
 // GitLab text can't add links or formatting.
 func googleChatText(s string) string { return html.EscapeString(s) }
 
-func severityIcon(severity string) string {
-	switch severity {
-	case config.NotifyCritical:
-		return "🔴"
-	case config.NotifyWarning:
-		return "🟠"
-	default:
-		return "🟢"
-	}
-}
-
 // googleChatURL adds the reply option that keeps messages with the same
 // thread key in one thread. The webhook's key and token are kept as is.
 func googleChatURL(raw, threadKey string) (string, error) {
@@ -350,34 +314,37 @@ func googleChatURL(raw, threadKey string) (string, error) {
 }
 
 func googleChatPayload(s *Summary, threadKey string) map[string]any {
-	counts := fmt.Sprintf(`<b>Critical</b>: <font color="%s">%d</font>   <b>Warning</b>: <font color="%s">%d</font>   <b>Scanned</b>: %d   <b>Mode</b>: %s`,
-		colour(config.NotifyCritical), s.Counts[config.NotifyCritical], colour(config.NotifyWarning), s.Counts[config.NotifyWarning], s.Scanned, googleChatText(s.Mode))
+	var counts []string
+	for _, f := range stats(s) {
+		v := googleChatText(f.Value)
+		switch f.Title {
+		case "Critical":
+			v = fmt.Sprintf(`<font color="%s">%s</font>`, colour(config.NotifyCritical), v)
+		case "Warning":
+			v = fmt.Sprintf(`<font color="%s">%s</font>`, colour(config.NotifyWarning), v)
+		}
+		counts = append(counts, fmt.Sprintf("<b>%s</b>: %s", f.Title, v))
+	}
 	sections := []map[string]any{
-		{"widgets": []map[string]any{{"textParagraph": map[string]any{"text": counts}}}},
+		{"widgets": []map[string]any{{"textParagraph": map[string]any{"text": strings.Join(counts, "   ")}}}},
 	}
 	if len(s.Items) > 0 {
 		var lines []string
 		for _, it := range s.Items {
+			sev, src, target, msg := findingParts(it)
 			lines = append(lines, fmt.Sprintf(`<font color="%s"><b>%s</b></font> %s · %s: %s`,
-				colour(it.Severity), strings.ToUpper(it.Severity), googleChatText(it.Source), googleChatText(it.Target), googleChatText(truncateText(it.Message, 200))))
+				colour(it.Severity), sev, googleChatText(src), googleChatText(target), googleChatText(msg)))
 		}
-		if more := s.TotalItems - len(s.Items); more > 0 {
-			lines = append(lines, fmt.Sprintf("<i>…and %d more</i>", more))
+		if more := moreLine(s); more != "" {
+			lines = append(lines, "<i>"+more+"</i>")
 		}
 		sections = append(sections, map[string]any{
 			"header":  "Findings",
 			"widgets": []map[string]any{{"textParagraph": map[string]any{"text": strings.Join(lines, "<br>")}}},
 		})
 	}
-	footer := []string{"Command " + s.Command, "Mode " + s.Mode}
-	if ctx := contextLine(s); ctx != "" {
-		footer = append(footer, ctx)
-	}
-	if !s.GeneratedAt.IsZero() {
-		footer = append(footer, s.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC"))
-	}
 	sections = append(sections, map[string]any{
-		"widgets": []map[string]any{{"textParagraph": map[string]any{"text": "<i>" + googleChatText(strings.Join(footer, " | ")) + "</i>"}}},
+		"widgets": []map[string]any{{"textParagraph": map[string]any{"text": "<i>" + googleChatText(footer(s)) + "</i>"}}},
 	})
 
 	payload := map[string]any{
@@ -387,8 +354,8 @@ func googleChatPayload(s *Summary, threadKey string) map[string]any {
 			"cardId": "glfg-summary",
 			"card": map[string]any{
 				"header": map[string]any{
-					"title":    truncateText(severityIcon(s.Severity)+" "+s.Headline(), 200),
-					"subtitle": fmt.Sprintf("Severity: %s", strings.ToUpper(s.Severity)),
+					"title":    truncateText(title(s), 200),
+					"subtitle": subtitle(s),
 				},
 				"sections": sections,
 			},

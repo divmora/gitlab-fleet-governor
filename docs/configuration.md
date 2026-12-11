@@ -105,9 +105,17 @@ settings:
 | `audit`: MEDIUM or LOW finding | `warning` |
 | Nothing to report | `info` |
 
-A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. Each message lists the counts and the five most severe items at or above the threshold. SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, `counts`, `items`, ...).
+A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. Slack, Teams and Google Chat render the same layout, top to bottom:
 
-**Google Chat.** Create the webhook in the space under *Apps & integrations > Webhooks*; the URL must be `https://chat.googleapis.com/v1/spaces/...` and holds the space's `key` and `token`. Each summary is a card with the headline and a severity icon, the counts, the findings and a footer with the command, mode, instances and run time; mobile notifications show the headline. With `thread_key`, every summary is posted as a reply in the thread with that key (`messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`), and a new thread is started if it no longer exists. Without it, each summary starts a new thread.
+1. Title: a severity icon (🔴/🟠/🟢) and the headline, e.g. `🟠 GitLab Fleet Governor: governance plan found 1 issue(s) (0 critical, 1 warning)`.
+2. `Severity: WARNING`.
+3. Counts: Critical, Warning, Scanned, then Changed (apply runs) or Violations (audits), then Mode.
+4. **Findings**: the five most severe items at or above the threshold, each as `SEVERITY source · target: message`, then `…and N more`.
+5. Footer: `Command run | Mode plan | Instances: … | Report: … | Version 0.25.0 | 2026-12-11 05:30 UTC`.
+
+SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, `counts`, `items`, ...).
+
+**Google Chat.** Create the webhook in the space under *Apps & integrations > Webhooks*; the URL must be `https://chat.googleapis.com/v1/spaces/...` and holds the space's `key` and `token`. Each summary is a card in the layout above; mobile notifications show the headline. With `thread_key`, every summary is posted as a reply in the thread with that key (`messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`), and a new thread is started if it no longer exists. Without it, each summary starts a new thread.
 
 **Flags and environment.** `run` and `audit` also take `--notify-slack-webhook`, `--notify-slack-channel`, `--notify-teams-webhook`, `--notify-google-chat-webhook`, `--notify-google-chat-thread-key`, `--notify-sns-topic-arn`, `--notify-webhook-url` and `--notify-min-severity`. Precedence is flag, then policy, then environment. The environment variables are `GLFG_SLACK_WEBHOOK_URL`, `GLFG_SLACK_CHANNEL`, `GLFG_TEAMS_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_THREAD_KEY`, `GLFG_SNS_TOPIC_ARN`, `GLFG_NOTIFY_WEBHOOK_URL` and `GLFG_NOTIFY_MIN_SEVERITY`. A `--notify-min-severity` flag applies to every channel.
 

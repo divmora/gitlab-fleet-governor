@@ -373,3 +373,68 @@ func TestResolve_GoogleChat(t *testing.T) {
 	assert.Equal(t, "info", n.GoogleChat.MinSeverity)
 	assert.Equal(t, "policy-thread", policy.GoogleChat.ThreadKey, "the policy is not modified")
 }
+
+// TestChatChannels_SameLayout checks that Slack, Teams and Google Chat all
+// carry the same title, severity line, stats, findings and footer.
+func TestChatChannels_SameLayout(t *testing.T) {
+	srv, got := newServer(t, http.StatusOK)
+	d := dispatcherFor(srv, nil)
+
+	res := runResult()
+	res.DryRun = false // apply: stats include Changed
+	s := notify.FromExecution(res, nil)
+	s.Version = "9.9.9"
+
+	results := d.Dispatch(context.Background(), &config.NotificationsConfig{
+		Slack:      &config.SlackNotifyConfig{WebhookURL: srv.URL + "/slack"},
+		Teams:      &config.TeamsNotifyConfig{WebhookURL: srv.URL + "/teams"},
+		GoogleChat: &config.GoogleChatNotifyConfig{WebhookURL: srv.URL + "/v1/spaces/X/messages?key=k&token=t"},
+	}, s)
+	require.Len(t, results, 3)
+	for _, r := range results {
+		require.True(t, r.Sent, "%s: %v", r.Channel, r.Err)
+	}
+
+	for _, path := range []string{"/slack", "/teams", "/v1/spaces/X/messages"} {
+		var body any
+		require.NoError(t, json.Unmarshal(got.bodies[path], &body))
+		text := strings.Join(collectStrings(body), "\n")
+		if path == "/teams" {
+			text = strings.ReplaceAll(text, `\`, "") // undo Adaptive Card markdown escaping
+		}
+		assert.Contains(t, text, "🔴 GitLab Fleet Governor: governance run found 2 issue(s) (1 critical, 1 warning)", path)
+		assert.Contains(t, text, "Severity: CRITICAL", path)
+		for _, stat := range []string{"Critical", "Warning", "Scanned", "Changed", "Mode", "Findings"} {
+			assert.Contains(t, text, stat, path)
+		}
+		assert.Contains(t, text, "CRITICAL", path)
+		assert.Contains(t, text, "variables · onprem:team/broken: 403 Forbidden", path)
+		assert.Contains(t, text, "protected_branches · team/drift: changes applied (0 field(s))", path)
+		assert.Contains(t, text, "Command run | Mode apply | Instances: saas, onprem | Version 9.9.9 | ", path)
+		assert.Contains(t, text, " UTC", path)
+	}
+}
+
+func TestFromExecution_SetsVersion(t *testing.T) {
+	assert.NotEmpty(t, notify.FromExecution(runResult(), nil).Version, "runs carry the governor version like audits do")
+}
+
+func collectStrings(v any) []string {
+	switch x := v.(type) {
+	case string:
+		return []string{x}
+	case []any:
+		var out []string
+		for _, e := range x {
+			out = append(out, collectStrings(e)...)
+		}
+		return out
+	case map[string]any:
+		var out []string
+		for _, e := range x {
+			out = append(out, collectStrings(e)...)
+		}
+		return out
+	}
+	return nil
+}
