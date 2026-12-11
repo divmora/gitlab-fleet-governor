@@ -7,6 +7,20 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.24.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.23.0...v0.24.0) (2026-12-11)
+
+
+### Features
+
+* **deploy:** add Helm chart for Kubernetes CronJobs ([#144](https://github.com/divmora/gitlab-fleet-governor/issues/144)) ([b838ddf](https://github.com/divmora/gitlab-fleet-governor/commit/b838ddf0d33610ad3c0a3e1a5a798444a9d22d50))
+* **operator:** add GitLabFleetPolicy CRD and controller ([#147](https://github.com/divmora/gitlab-fleet-governor/issues/147)) ([880b041](https://github.com/divmora/gitlab-fleet-governor/commit/880b041c63c453501fa6f07f9233ccaf538e061a))
+
+
+### Bug Fixes
+
+* **deps:** bump alpine 3.25, Go 1.27.5 and x/net v0.65.0 ([#145](https://github.com/divmora/gitlab-fleet-governor/issues/145)) ([57af4d8](https://github.com/divmora/gitlab-fleet-governor/commit/57af4d8ffbb3e18722d7f206a8e1571173e548cc))
+* **release:** bump Helm chart appVersion via generic updater ([#148](https://github.com/divmora/gitlab-fleet-governor/issues/148)) ([0d57255](https://github.com/divmora/gitlab-fleet-governor/commit/0d572550f1efeb88b078983c03ef59f2d19dd5f3))
+
 ## [0.23.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.22.0...v0.23.0) (2026-12-08)
 
 
