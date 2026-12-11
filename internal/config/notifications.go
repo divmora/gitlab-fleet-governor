@@ -11,6 +11,12 @@ const (
 	NotifyInfo     = "info"
 	NotifyWarning  = "warning"
 	NotifyCritical = "critical"
+
+	// NotifyChanged marks changes an apply run made successfully. It is
+	// not a min_severity value: it is delivered like a warning, so the
+	// default min_severity (warning) still reports apply runs, but it is
+	// shown as a success rather than an issue.
+	NotifyChanged = "changed"
 )
 
 // NotificationsConfig lists the channels that receive run and audit
@@ -73,6 +79,8 @@ func NotifySeverityRank(s string) int {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case NotifyInfo:
 		return 0
+	case NotifyWarning, NotifyChanged:
+		return 1
 	case NotifyCritical:
 		return 2
 	default:

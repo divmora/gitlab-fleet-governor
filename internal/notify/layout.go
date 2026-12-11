@@ -11,10 +11,10 @@ import (
 // in the same order, so a summary reads the same wherever it is posted:
 //
 //	🟠 <headline>
-//	Severity: WARNING
+//	Severity: WARNING            (or Result: CHANGES APPLIED / NO ISSUES)
 //	Critical 0 · Warning 1 · Scanned 8 · [Changed n | Violations n ·] Mode plan
 //	Findings
-//	WARNING source · target: message      (up to MaxItems, worst first)
+//	WARNING source · target: message      (up to MaxItems, issues first, then CHANGED)
 //	…and N more
 //	Command run | Mode plan | Instances: … | Report: … | Version x.y.z | 2026-12-11 05:30 UTC
 //
@@ -33,9 +33,17 @@ func title(s *Summary) string {
 	return severityIcon(s.Severity) + " " + s.Headline()
 }
 
-// subtitle names the overall severity.
+// subtitle names the overall severity, or the outcome when there are no
+// issues.
 func subtitle(s *Summary) string {
-	return "Severity: " + strings.ToUpper(s.Severity)
+	switch s.Severity {
+	case config.NotifyChanged:
+		return "Result: CHANGES APPLIED"
+	case config.NotifyInfo, "":
+		return "Result: NO ISSUES"
+	default:
+		return "Severity: " + strings.ToUpper(s.Severity)
+	}
 }
 
 // stats are the counts shown under the title.
@@ -93,6 +101,8 @@ func severityIcon(severity string) string {
 		return "🔴"
 	case config.NotifyWarning:
 		return "🟠"
+	case config.NotifyChanged:
+		return "✅"
 	default:
 		return "🟢"
 	}
