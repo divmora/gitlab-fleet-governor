@@ -25,8 +25,11 @@ serviceAccount:
   #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/gitlab-fleet-governor
   #   iam.gke.io/gcp-service-account: governor@PROJECT_ID.iam.gserviceaccount.com
   annotations: {}
-  # The governor never talks to the Kubernetes API.
-  automountServiceAccountToken: false
+  # The governor makes no Kubernetes API calls that need RBAC, but the license
+  # check reads the mounted token, CA and namespace to identify the cluster.
+  # A license bound to the cluster (fp:k8s:) fails with "node fingerprint
+  # mismatch" without it. Set false only if your license is not node-locked.
+  automountServiceAccountToken: true
 
 # Logging flags passed to every job.
 logLevel: info

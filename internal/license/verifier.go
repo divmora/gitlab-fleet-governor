@@ -13,6 +13,13 @@ import (
 	"github.com/divmora/gitlab-fleet-governor/pkg/version"
 )
 
+// Error prefixes Enforce uses when a commercial license token is rejected.
+// The operator matches them in a run's error to tell license failures apart.
+const (
+	VerificationFailedErrorPrefix = "commercial license verification failed"
+	RevokedErrorPrefix            = "COMMERCIAL LICENSE REVOKED"
+)
+
 // ParseAndVerify decodes, parses, and cryptographically verifies an Ed25519 signed license token
 // against the current system time.
 // If pubKey is nil or empty, DefaultPublicKeyBase64 is used as the immutable root of trust.

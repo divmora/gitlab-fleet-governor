@@ -80,7 +80,8 @@ A complete sample is in [`deploy/crds/samples/gitlabfleetpolicy.yaml`](https://g
 | `gitlab.tokenSecretRef` | | Secret key exposed as `GITLAB_TOKEN` (key defaults to `GITLAB_TOKEN`). |
 | `licenseRef` | | Secret key holding this product's license, exposed as `DIVMORA_LICENSE_KEY`. |
 | `job.image`, `imagePullPolicy`, `imagePullSecrets` | operator default | Run pod image. |
-| `job.serviceAccountName` | | Run pods do not mount a token; use this for IRSA or Workload Identity (S3 policies, AWS notifications). |
+| `job.serviceAccountName` | | Service account for the run pods (needs no RBAC); use this for IRSA or Workload Identity (S3 policies, AWS notifications). |
+| `job.automountServiceAccountToken` | `true` | Mount the service account token in run pods. A license bound to the cluster (`fp:k8s:`) reads the token, CA and namespace to identify the cluster, and fails with "node fingerprint mismatch" without them. Set `false` only for licenses that are not node-locked. |
 | `job.resources` | 250m / 256Mi, 1Gi limit | |
 | `job.env`, `job.envFrom` | | Extra variables, e.g. `SMTP_*` or webhook URLs referenced from the policy. |
 | `job.nodeSelector`, `job.tolerations` | | |
@@ -93,7 +94,7 @@ Each schedule runs one attempt (`backoffLimit: 0`, `concurrencyPolicy: Forbid`);
 | Field | Description |
 |---|---|
 | `conditions[PolicyValid]` | The policy parses and passes the governor's validator. The message carries the validation errors. |
-| `conditions[Licensed]` | `Valid`, `GracePeriod`, `CommunityTier`, `Invalid`, `SecretUnavailable`, or `ProjectLimitExceeded` (an enforcing run governed more projects than the license or Community tier allows). |
+| `conditions[Licensed]` | `Valid`, `GracePeriod`, `CommunityTier`, `Invalid`, `SecretUnavailable`, or `ProjectLimitExceeded` (an enforcing run governed more projects than the license or Community tier allows), or `RunRejected` (the operator verified the license but the last run rejected it, for example a node-locked license that does not match the run pod; the next successful run clears it). |
 | `conditions[Ready]` | The ConfigMap and CronJob are in sync (`Scheduled` or `Suspended`). |
 | `license` | Plan, ID, customer, expiry, days remaining and project limit. |
 | `lastRun` | Job name, `Succeeded`/`Failed`, mode (`plan`, `apply`, `audit`), start and completion time, scanned, changed, failed, violations, and the error message. An audit that finds critical issues exits non-zero but is still `Succeeded`; see `violations`. |

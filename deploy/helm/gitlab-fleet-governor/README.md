@@ -122,7 +122,7 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 | `serviceAccount.create` | `true` | |
 | `serviceAccount.name` | `""` | Defaults to the fullname |
 | `serviceAccount.annotations` | `{}` | IRSA / Workload Identity |
-| `serviceAccount.automountServiceAccountToken` | `false` | The governor never calls the Kubernetes API |
+| `serviceAccount.automountServiceAccountToken` | `true` | Needed by cluster-bound (`fp:k8s:`) licenses, which read the token, CA and namespace to identify the cluster. No RBAC is needed. Set `false` only for licenses that are not node-locked |
 | `logLevel` | `info` | `debug`, `info`, `warn`, `error` |
 | `logFormat` | `json` | `text` or `json` |
 | `policy.s3Uri` | `""` | `s3://bucket/key` |

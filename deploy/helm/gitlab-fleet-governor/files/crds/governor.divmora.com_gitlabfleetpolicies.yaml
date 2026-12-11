@@ -121,6 +121,14 @@ spec:
                     format: int64
                     minimum: 60
                     type: integer
+                  automountServiceAccountToken:
+                    description: |-
+                      AutomountServiceAccountToken mounts the service account token in the
+                      run pods. Defaults to true: the license check reads the token, CA and
+                      namespace to identify the cluster, so a license bound to the cluster
+                      (fp:k8s:) fails without it. Set false only for licenses that are not
+                      node-locked.
+                    type: boolean
                   env:
                     description: |-
                       Env adds environment variables (for example SMTP_* or notification
@@ -421,8 +429,8 @@ spec:
                     type: object
                   serviceAccountName:
                     description: |-
-                      ServiceAccountName for the run pods. The runs do not call the
-                      Kubernetes API, so the token is not mounted.
+                      ServiceAccountName for the run pods. The service account needs no
+                      RBAC.
                     type: string
                   tolerations:
                     items:
