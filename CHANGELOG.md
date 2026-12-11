@@ -7,6 +7,14 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.26.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.25.0...v0.26.0) (2026-12-11)
+
+
+### Features
+
+* **notify:** use one message layout for Slack, Teams and Google Chat ([#157](https://github.com/divmora/gitlab-fleet-governor/issues/157)) ([8178c39](https://github.com/divmora/gitlab-fleet-governor/commit/8178c399c1d340181522c4c3a6a1d4d5cefba7db))
+* **pages:** add 128px and 256px logo icons to Pages site ([#155](https://github.com/divmora/gitlab-fleet-governor/issues/155)) ([db955f8](https://github.com/divmora/gitlab-fleet-governor/commit/db955f882ff1405bda6558a22d594af20bf69b0e))
+
 ## [0.25.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.24.1...v0.25.0) (2026-12-11)
 
 
