@@ -7,6 +7,13 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.27.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.26.0...v0.27.0) (2026-12-11)
+
+
+### Features
+
+* **notify:** report applied changes as a success, not as issues ([#158](https://github.com/divmora/gitlab-fleet-governor/issues/158)) ([0b61d2a](https://github.com/divmora/gitlab-fleet-governor/commit/0b61d2ae35c6b1ebf18191290116771fcf40a2e2))
+
 ## [0.26.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.25.0...v0.26.0) (2026-12-11)
 
 
