@@ -1,0 +1,11 @@
+# Operator alongside the default CronJobs, watching two namespaces.
+secret:
+  gitlabToken: glpat-ci-placeholder
+operator:
+  enabled: true
+  watchNamespaces:
+    - governance
+    - platform
+  metrics:
+    service:
+      enabled: true

@@ -50,6 +50,7 @@ type auditFlags struct {
 	SMTPSkipVerify bool
 	SMTPSendAttach bool
 	Notify         notify.Overrides
+	SummaryFile    string
 }
 
 func newAuditCmd() *cobra.Command {
@@ -113,12 +114,22 @@ terminal tables, with automated SMTP email distribution.`,
 	cmd.Flags().BoolVar(&flags.SMTPDirectTLS, "smtp-direct-tls", false, "Use direct SSL/TLS (implicit TLS on port 465)")
 	cmd.Flags().BoolVar(&flags.SMTPSkipVerify, "smtp-skip-tls-verify", false, "Skip TLS certificate verification (insecure/dev only)")
 	cmd.Flags().BoolVar(&flags.SMTPSendAttach, "smtp-send-attachment", true, "Attach Excel (.xlsx) report to the dispatched email")
+	addSummaryFileFlag(cmd, &flags.SummaryFile)
 	cmd.Flags().StringVar(&flags.SMTPGreeting, "smtp-greeting", os.Getenv("SMTP_GREETING"), "Greeting line prepended to the email body (env: SMTP_GREETING); defaults to 'Hello Team,' when empty")
 
 	return cmd
 }
 
-func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) error {
+func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (retErr error) {
+	var (
+		auditSummary *notify.Summary
+		projects     int
+		drift        int
+	)
+	defer func() {
+		writeJobSummary(flags.SummaryFile, "audit", auditSummary, projects, drift, retErr)
+	}()
+
 	// 1. Load configuration
 	cfg, sourceDesc, err := config.Load(ctx, globalFlags.ConfigPath, config.LoadOptions{
 		LoaderOptions: []config.LoaderOption{config.WithStdin(cmd.InOrStdin())},
@@ -353,7 +364,9 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) err
 		fmt.Fprintf(cmd.ErrOrStderr(), "Audit report successfully emailed to %s via %s\n", msgRecipients, flags.SMTPHost)
 	}
 
-	auditSummary := notify.FromAudit(reportData, outputFile)
+	projects = reportData.Summary.TotalProjectsScanned
+	drift = len(reportData.PolicyDriftFindings)
+	auditSummary = notify.FromAudit(reportData, outputFile)
 	auditSummary.Scope = notifyScope(cfg)
 	sendNotifications(ctx, cfg, flags.Notify, auditSummary, notify.Gate{
 		LicenseKey:  licenseKey,
@@ -368,8 +381,7 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) err
 	}
 
 	if reportData.Summary.CriticalSeverityCount > 0 || reportData.Summary.HighSeverityCount > 0 {
-		return fmt.Errorf("audit completed with %d critical/high security violations (see report)",
-			reportData.Summary.CriticalSeverityCount+reportData.Summary.HighSeverityCount)
+		return auditViolationsError{count: reportData.Summary.CriticalSeverityCount + reportData.Summary.HighSeverityCount}
 	}
 
 	return nil

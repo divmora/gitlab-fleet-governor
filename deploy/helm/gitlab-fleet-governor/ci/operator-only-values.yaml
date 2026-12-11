@@ -1,0 +1,12 @@
+# Operator alone: no chart-managed CronJobs, Secret or policy ConfigMap.
+cronJobs:
+  audit:
+    enabled: false
+  enforce:
+    enabled: false
+operator:
+  enabled: true
+  leaderElection: false
+  crds:
+    keep: false
+  jobImage: ghcr.io/divmora/gitlab-fleet-governor:pinned

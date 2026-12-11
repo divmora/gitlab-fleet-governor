@@ -150,6 +150,33 @@ helm-lint: ## Lint, render and validate the Helm chart (requires helm, kubeconfo
 	@echo "==> Checking Helm chart"
 	@./scripts/helm-check.sh
 
+# Kubernetes operator code generation
+CONTROLLER_GEN_VERSION ?= v0.23.0
+CONTROLLER_GEN         ?= $(GO) run sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_GEN_VERSION)
+CRD_DIR                := deploy/crds
+CHART_CRD_DIR          := deploy/helm/gitlab-fleet-governor/files/crds
+ENVTEST_K8S_VERSION    ?= 1.35.x
+
+.PHONY: generate
+generate: ## Regenerate operator deepcopy code and the GitLabFleetPolicy CRD (chart copy included)
+	@echo "==> Generating operator code and CRD"
+	$(CONTROLLER_GEN) object paths=./api/...
+	$(CONTROLLER_GEN) crd paths=./api/... output:crd:artifacts:config=$(CRD_DIR)
+	@mkdir -p $(CHART_CRD_DIR)
+	cp $(CRD_DIR)/*.yaml $(CHART_CRD_DIR)/
+
+.PHONY: generate-check
+generate-check: generate ## Fail if generated operator code or CRDs are out of date
+	@git diff --exit-code -- api $(CRD_DIR) $(CHART_CRD_DIR) || \
+		{ echo "Generated files are stale: run 'make generate' and commit the result"; exit 1; }
+	@test -z "$$(git status --porcelain -- api $(CRD_DIR) $(CHART_CRD_DIR))" || \
+		{ git status --porcelain -- api $(CRD_DIR) $(CHART_CRD_DIR); echo "Untracked generated files: run 'make generate' and commit them"; exit 1; }
+
+.PHONY: test-envtest
+test-envtest: ## Run the operator tests against a real kube-apiserver (envtest)
+	KUBEBUILDER_ASSETS="$$($(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.25 use -p path $(ENVTEST_K8S_VERSION))" \
+		$(GO) test ./internal/operator/... -run TestEnvtest -v
+
 .PHONY: vet
 vet: check-go-version ## Run go vet static analysis
 	@echo "==> Running go vet"

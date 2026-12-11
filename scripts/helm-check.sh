@@ -24,7 +24,9 @@ for values in "$CHART"/ci/*-values.yaml; do
   echo "==> $name"
   helm lint --strict "$CHART" -f "$values"
   helm template ci "$CHART" -f "$values" --namespace governance --kube-version "$KUBE_VERSION" > "$OUT/$name.yaml"
-  kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" "$OUT/$name.yaml"
+  # kubeconform's default schemas have no CustomResourceDefinition; the CRD is
+  # loaded into a real API server by the operator's envtest instead.
+  kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version "$KUBE_VERSION" "$OUT/$name.yaml"
 done
 
 echo "==> values that must fail"
@@ -32,6 +34,13 @@ if helm template ci "$CHART" > /dev/null 2>&1; then
   echo "expected render without secret.gitlabToken or secret.existingSecret to fail" >&2
   exit 1
 fi
+if helm template ci "$CHART" --set cronJobs.audit.enabled=false --set cronJobs.enforce.enabled=false > /dev/null 2>&1; then
+  echo "expected render with no CronJobs and the operator disabled to fail" >&2
+  exit 1
+fi
+
+echo "==> chart CRD matches deploy/crds"
+diff -u deploy/crds/governor.divmora.com_gitlabfleetpolicies.yaml "$CHART/files/crds/governor.divmora.com_gitlabfleetpolicies.yaml"
 
 echo "==> default policy passes 'validate'"
 helm template ci "$CHART" -f "$CHART/ci/default-values.yaml" --show-only templates/configmap.yaml \
