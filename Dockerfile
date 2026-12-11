@@ -58,7 +58,7 @@ RUN if [ "${RELEASE_SIG}" != "none" ] && [ -n "${RELEASE_SIG}" ]; then \
 # ==============================================================================
 # Final Runtime Stage
 # ==============================================================================
-FROM alpine:3.24 AS final
+FROM alpine:3.25 AS final
 
 # Install runtime dependencies (certificates, timezone data)
 RUN apk update && apk add --no-cache \
