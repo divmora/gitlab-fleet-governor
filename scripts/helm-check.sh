@@ -5,6 +5,9 @@
 #
 # Requires: helm, kubeconform. GFG_BIN (optional) points at a governor binary;
 # without it the policy is validated with `go run`.
+#
+# --policy-only skips lint/render/kubeconform (CI runs those through the shared
+# divmora/.github helm-ci workflow) and needs only helm.
 set -euo pipefail
 
 CHART="${CHART:-deploy/helm/gitlab-fleet-governor}"
@@ -12,7 +15,11 @@ KUBE_VERSION="${KUBE_VERSION:-1.31.0}"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+POLICY_ONLY=false
+[[ "${1:-}" == "--policy-only" ]] && POLICY_ONLY=true
+
 for values in "$CHART"/ci/*-values.yaml; do
+  $POLICY_ONLY && break
   name="$(basename "$values" -values.yaml)"
   echo "==> $name"
   helm lint --strict "$CHART" -f "$values"

@@ -21,25 +21,10 @@ jobs:
       template-directory: 'deploy/cloudformation'
 
   helm-ci:
-    name: Helm chart
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - uses: azure/setup-helm@v5
-        with:
-          version: v4.3.3
-
-      - name: Install kubeconform
-        env:
-          KUBECONFORM_VERSION: v0.8.0
-        run: |
-          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
-            | tar -xz -C /usr/local/bin kubeconform
-
-      - name: Lint, render and validate the chart
-        run: scripts/helm-check.sh
+    uses: divmora/.github/.github/workflows/helm-ci.yml@main
+    with:
+      chart-directory: 'deploy/helm/gitlab-fleet-governor'
+      go-version-file: 'go.mod'
+      # Checks that the chart's default policy passes `validate` and that
+      # missing credentials fail the render.
+      extra-command: 'scripts/helm-check.sh --policy-only'
