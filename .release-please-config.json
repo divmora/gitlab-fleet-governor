@@ -11,9 +11,11 @@
         "pkg/version/version.go",
         "deploy/kubernetes/cronjob-audit.yaml",
         "deploy/kubernetes/cronjob-enforce.yaml",
-        "deploy/helm/gitlab-fleet-governor/Chart.yaml"
+        {
+          "type": "generic",
+          "path": "deploy/helm/gitlab-fleet-governor/Chart.yaml"
+        }
       ]
     }
   }
 }
-
