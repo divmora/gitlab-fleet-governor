@@ -168,6 +168,9 @@ function buildHtmlPage(page, contentHtml, rawMdName) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(page.title)} — GitLab Fleet Governor</title>
   <meta name="description" content="Production-grade declarative policy-as-code and governance automation engine for GitLab fleets.">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/logo-128.png">
+  <link rel="icon" type="image/png" sizes="256x256" href="assets/logo-256.png">
+  <link rel="apple-touch-icon" href="assets/logo-256.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
