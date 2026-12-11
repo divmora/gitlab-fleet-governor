@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,7 +101,7 @@ terminal tables, with automated SMTP email distribution.`,
 
 	// SMTP Distribution Flags
 	cmd.Flags().StringVar(&flags.SMTPHost, "smtp-host", os.Getenv("SMTP_HOST"), "SMTP relay host address (env: SMTP_HOST)")
-	cmd.Flags().IntVar(&flags.SMTPPort, "smtp-port", 587, "SMTP relay port (default: 587, or 465 for direct TLS)")
+	cmd.Flags().IntVar(&flags.SMTPPort, "smtp-port", envInt("SMTP_PORT", 587), "SMTP relay port, 587 or 465 for direct TLS (env: SMTP_PORT)")
 	cmd.Flags().StringVar(&flags.SMTPUsername, "smtp-username", os.Getenv("SMTP_USERNAME"), "SMTP username (env: SMTP_USERNAME)")
 	cmd.Flags().StringVar(&flags.SMTPPassword, "smtp-password", os.Getenv("SMTP_PASSWORD"), "SMTP password (env: SMTP_PASSWORD)")
 	cmd.Flags().StringVar(&flags.SMTPFrom, "smtp-from", os.Getenv("SMTP_FROM"), "Email sender 'From' address (env: SMTP_FROM)")
@@ -447,4 +448,14 @@ func dispatchAuditEmail(
 
 	dispatcher := auditsmtp.NewDispatcher(smtpCfg)
 	return dispatcher.Send(ctx, emailMsg)
+}
+
+// envInt returns the integer value of the environment variable key, or def
+// when it is unset, empty or not a valid integer.
+func envInt(key string, def int) int {
+	v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil {
+		return def
+	}
+	return v
 }
