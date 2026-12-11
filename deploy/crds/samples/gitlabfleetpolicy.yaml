@@ -1,0 +1,58 @@
+# Example GitLabFleetPolicy. Install the operator first:
+#   helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
+#     --namespace gitlab-fleet-governor --create-namespace \
+#     --set operator.enabled=true \
+#     --set cronJobs.audit.enabled=false --set cronJobs.enforce.enabled=false
+#
+# Then create the Secrets this policy references:
+#   kubectl -n governance create secret generic gitlab-token --from-literal=GITLAB_TOKEN=glpat-...
+#   kubectl -n governance create secret generic divmora-license --from-literal=DIVMORA_LICENSE_KEY=...
+apiVersion: governor.divmora.com/v1alpha1
+kind: GitLabFleetPolicy
+metadata:
+  name: platform-baseline
+  namespace: governance
+spec:
+  # enforce + dryRun: plan every 6 hours and report drift without changing GitLab.
+  mode: enforce
+  dryRun: true
+  schedule: "0 */6 * * *"
+  timeZone: Etc/UTC
+  gitlab:
+    baseURL: https://gitlab.example.com/api/v4
+    tokenSecretRef:
+      name: gitlab-token
+      key: GITLAB_TOKEN
+  # Omit for the free Community tier (up to 25 production projects).
+  licenseRef:
+    name: divmora-license
+    key: DIVMORA_LICENSE_KEY
+  # The same policy document the CLI takes with -c (see docs/schema.json).
+  policy:
+    inline:
+      version: "v1"
+      targets:
+        group_selector:
+          group_paths_include:
+            - platform
+          recursive: true
+        project_selector:
+          archived: false
+      policies:
+        push_rules:
+          prevent_secrets: true
+          max_file_size: 25
+        protected_branches:
+          - name: main
+            allowed_to_push:
+              - access_level: 40
+            allowed_to_merge:
+              - access_level: 30
+            allow_force_push: false
+  job:
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        memory: 1Gi

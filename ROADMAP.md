@@ -87,6 +87,3 @@ This document serves as the **living product roadmap** for GitLab Fleet Governor
 
 - [ ] **Interactive Terminal UI (TUI) Drift Dashboard**
   - Build an interactive terminal dashboard using Bubbletea (`gitlab-fleet-governor dashboard`) to visually explore discovered projects, view colorized side-by-side diffs, and selectively trigger reconciliations.
-
-- [ ] **Kubernetes Operator (CRD)**
-  - Package a native Kubernetes Operator with Custom Resource Definitions (`GitLabFleetPolicy`), shipped through the Helm chart in `deploy/helm/gitlab-fleet-governor`.

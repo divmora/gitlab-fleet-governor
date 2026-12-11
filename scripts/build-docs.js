@@ -37,6 +37,7 @@ const docPages = [
   { file: 'docs/getting-started.md', slug: 'getting-started', title: 'Quickstart & Installation', section: 'Getting Started' },
   { file: 'docs/configuration.md', slug: 'configuration', title: 'Configuration & Schema Reference', section: 'Core References' },
   { file: 'docs/operations.md', slug: 'operations', title: '11 Governance Reconcilers', section: 'Core References' },
+  { file: 'docs/operator.md', slug: 'operator', title: 'Kubernetes Operator (GitLabFleetPolicy)', section: 'Operations' },
   { file: 'docs/lambda.md', slug: 'lambda', title: 'AWS Lambda & Serverless Triggers', section: 'Operations' },
   { file: 'docs/ci-cd.md', slug: 'ci-cd', title: 'CI/CD Pipelines & Automation', section: 'Operations' },
   { file: 'docs/network.md', slug: 'network', title: 'Network & License Connectivity', section: 'Operations' },

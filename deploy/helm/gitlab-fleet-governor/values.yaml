@@ -175,6 +175,63 @@ cronJobs:
       - --report-format=json
     extraArgs: []
 
+# Kubernetes operator for GitLabFleetPolicy resources (governor.divmora.com/v1alpha1).
+# Each GitLabFleetPolicy gets its own validated ConfigMap and CronJob, and the
+# result of every run (projects in scope, drift, license) lands in its status.
+# The operator can run alongside the CronJobs above, or alone with every
+# cronJobs.<name>.enabled set to false (then no Secret or policy is needed here;
+# each GitLabFleetPolicy references its own token and license Secrets).
+operator:
+  enabled: false
+  crds:
+    # Install the GitLabFleetPolicy CRD with the chart.
+    install: true
+    # Keep the CRD (and so every GitLabFleetPolicy) on `helm uninstall`.
+    keep: true
+  replicaCount: 1
+  leaderElection: true
+  # Namespaces to watch. Empty watches the whole cluster (ClusterRole);
+  # otherwise the chart creates a Role and RoleBinding in each namespace.
+  watchNamespaces: []
+  # Default image for policy run pods. Defaults to the chart image.
+  jobImage: ""
+  rbac:
+    create: true
+  serviceAccount:
+    create: true
+    # Defaults to <fullname>-operator when empty.
+    name: ""
+    annotations: {}
+  metrics:
+    port: 8080
+    service:
+      enabled: false
+  podAnnotations: {}
+  podLabels: {}
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  extraArgs: []
+  extraEnv: []
+
 # `helm test` runs `validate` against the rendered policy (offline, no GitLab calls).
 tests:
   enabled: true

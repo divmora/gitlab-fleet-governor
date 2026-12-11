@@ -1,0 +1,11 @@
+{{- if and .Values.operator.enabled .Values.operator.crds.install }}
+{{- /* Generated from api/v1alpha1 by `make generate`; do not edit the file under files/. */}}
+{{- $crd := .Files.Get "files/crds/governor.divmora.com_gitlabfleetpolicies.yaml" | fromYaml }}
+{{- $annotations := $crd.metadata.annotations | default dict }}
+{{- if .Values.operator.crds.keep }}
+{{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+{{- end }}
+{{- $_ := set $crd.metadata "annotations" $annotations }}
+{{- $_ := set $crd.metadata "labels" (include "gfg.labels" . | fromYaml) }}
+{{ toYaml $crd }}
+{{- end }}

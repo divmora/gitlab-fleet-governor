@@ -1,4 +1,4 @@
-{{- if include "gfg.createPolicyConfigMap" . }}
+{{- if and (include "gfg.cronJobsEnabled" .) (include "gfg.createPolicyConfigMap" .) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

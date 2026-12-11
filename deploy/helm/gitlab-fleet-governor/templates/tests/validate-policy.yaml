@@ -1,4 +1,4 @@
-{{- if .Values.tests.enabled }}
+{{- if and .Values.tests.enabled (include "gfg.cronJobsEnabled" .) }}
 {{- $j := .Values.jobDefaults }}
 apiVersion: v1
 kind: Pod

@@ -116,14 +116,78 @@ app.kubernetes.io/part-of: fleet-governance
 
 {{/* Fail early on inconsistent values. */}}
 {{- define "gfg.validate" -}}
+{{- if include "gfg.cronJobsEnabled" . }}
 {{- if and (not .Values.secret.create) (not .Values.secret.existingSecret) }}
 {{- fail "secret.create=false requires secret.existingSecret" }}
 {{- end }}
 {{- if and .Values.secret.create (not .Values.secret.existingSecret) (not .Values.secret.gitlabToken) }}
 {{- fail "set secret.gitlabToken, or point secret.existingSecret at a Secret holding GITLAB_TOKEN" }}
 {{- end }}
+{{- else if not .Values.operator.enabled }}
+{{- fail "nothing to install: enable a job under cronJobs or set operator.enabled=true" }}
+{{- end }}
 {{- if and .Values.policy.s3Uri (not (hasPrefix "s3://" .Values.policy.s3Uri)) }}
 {{- fail "policy.s3Uri must start with s3://" }}
 {{- end }}
 {{- end }}
 
+
+{{/* True when at least one CronJob from cronJobs is enabled. */}}
+{{- define "gfg.cronJobsEnabled" -}}
+{{- range $name, $job := .Values.cronJobs }}{{ if and $job $job.enabled }}true{{ end }}{{ end }}
+{{- end }}
+
+{{/* Operator resource names. */}}
+{{- define "gfg.operator.fullname" -}}
+{{- printf "%s-operator" (include "gfg.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "gfg.operator.selectorLabels" -}}
+{{ include "gfg.selectorLabels" . }}
+app.kubernetes.io/component: operator
+{{- end }}
+
+{{- define "gfg.operator.serviceAccountName" -}}
+{{- if .Values.operator.serviceAccount.create }}
+{{- default (include "gfg.operator.fullname" .) .Values.operator.serviceAccount.name }}
+{{- else }}
+{{- default "default" .Values.operator.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{/* Default image for policy run pods: operator.jobImage, else the chart image. */}}
+{{- define "gfg.operator.jobImage" -}}
+{{- default (include "gfg.image" .) .Values.operator.jobImage }}
+{{- end }}
+
+{{/* RBAC rules the operator needs in every namespace it watches. */}}
+{{- define "gfg.operator.rules" -}}
+- apiGroups: ["governor.divmora.com"]
+  resources: ["gitlabfleetpolicies"]
+  verbs: ["get", "list", "watch", "update", "patch"]
+- apiGroups: ["governor.divmora.com"]
+  resources: ["gitlabfleetpolicies/status"]
+  verbs: ["get", "update", "patch"]
+- apiGroups: ["governor.divmora.com"]
+  resources: ["gitlabfleetpolicies/finalizers"]
+  verbs: ["update"]
+- apiGroups: [""]
+  resources: ["configmaps"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["cronjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["list"]
+# Read on demand (never cached) to verify the license referenced by a policy.
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get"]
+- apiGroups: ["", "events.k8s.io"]
+  resources: ["events"]
+  verbs: ["create", "patch"]
+{{- end }}

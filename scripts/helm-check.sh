@@ -32,6 +32,23 @@ if helm template ci "$CHART" > /dev/null 2>&1; then
   echo "expected render without secret.gitlabToken or secret.existingSecret to fail" >&2
   exit 1
 fi
+if helm template ci "$CHART" --set cronJobs.audit.enabled=false --set cronJobs.enforce.enabled=false > /dev/null 2>&1; then
+  echo "expected render with no CronJobs and the operator disabled to fail" >&2
+  exit 1
+fi
+
+# kubeconform has no schema for CustomResourceDefinition, so the ci/ values
+# files set operator.crds.install=false and the CRD is checked here (the
+# operator's envtest loads the same file into a real API server).
+echo "==> chart CRD matches deploy/crds and renders"
+diff -u deploy/crds/governor.divmora.com_gitlabfleetpolicies.yaml "$CHART/files/crds/governor.divmora.com_gitlabfleetpolicies.yaml"
+helm template ci "$CHART" -f "$CHART/ci/operator-only-values.yaml" --set operator.crds.install=true \
+  --show-only templates/operator/crd.yaml > "$OUT/crd.yaml"
+grep -q '^kind: CustomResourceDefinition$' "$OUT/crd.yaml"
+grep -q '^  name: gitlabfleetpolicies.governor.divmora.com$' "$OUT/crd.yaml"
+grep -q 'helm.sh/resource-policy: keep' "$OUT/crd.yaml" && { echo "operator.crds.keep=false still sets resource-policy" >&2; exit 1; }
+helm template ci "$CHART" -f "$CHART/ci/operator-values.yaml" --set operator.crds.install=true \
+  --show-only templates/operator/crd.yaml | grep -q 'helm.sh/resource-policy: keep'
 
 echo "==> default policy passes 'validate'"
 helm template ci "$CHART" -f "$CHART/ci/default-values.yaml" --show-only templates/configmap.yaml \

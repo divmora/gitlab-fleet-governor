@@ -44,7 +44,15 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -X github.com/divmora/gitlab-fleet-governor/pkg/version.GitCommit=${GIT_COMMIT} \
       -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate=${BUILD_DATE} \
       -X github.com/divmora/gitlab-fleet-governor/pkg/version.ReleaseSignature=${RELEASE_SIG}" \
-    -o /build/gitlab-fleet-governor ./cmd/gitlab-fleet-governor
+    -o /build/gitlab-fleet-governor ./cmd/gitlab-fleet-governor && \
+    CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    go build -trimpath \
+    -ldflags="-s -w \
+      -X github.com/divmora/gitlab-fleet-governor/pkg/version.Version=${VERSION} \
+      -X github.com/divmora/gitlab-fleet-governor/pkg/version.GitCommit=${GIT_COMMIT} \
+      -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate=${BUILD_DATE} \
+      -X github.com/divmora/gitlab-fleet-governor/pkg/version.ReleaseSignature=${RELEASE_SIG}" \
+    -o /build/gitlab-fleet-governor-operator ./cmd/gitlab-fleet-governor-operator
 
 # Persist release signature sidecar if RELEASE_SIG was supplied or release.sig exists in source
 RUN if [ "${RELEASE_SIG}" != "none" ] && [ -n "${RELEASE_SIG}" ]; then \
@@ -72,6 +80,8 @@ COPY --from=builder /etc/group /etc/group
 
 # Copy compiled binary and release signature sidecar
 COPY --from=builder --chown=10001:10001 /build/gitlab-fleet-governor /usr/local/bin/gitlab-fleet-governor
+# Kubernetes operator for GitLabFleetPolicy resources (used by the Helm chart).
+COPY --from=builder --chown=10001:10001 /build/gitlab-fleet-governor-operator /usr/local/bin/gitlab-fleet-governor-operator
 COPY --from=builder --chown=10001:10001 /build/release.sig* /app/
 RUN rm -f /app/release.sig.none
 

@@ -1,0 +1,14 @@
+# Operator alone: no chart-managed CronJobs, Secret or policy ConfigMap.
+cronJobs:
+  audit:
+    enabled: false
+  enforce:
+    enabled: false
+operator:
+  enabled: true
+  # kubeconform has no CRD schema; scripts/helm-check.sh checks the CRD.
+  crds:
+    install: false
+    keep: false
+  leaderElection: false
+  jobImage: ghcr.io/divmora/gitlab-fleet-governor:pinned

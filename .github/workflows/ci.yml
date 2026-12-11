@@ -28,3 +28,22 @@ jobs:
       # Checks that the chart's default policy passes `validate` and that
       # missing credentials fail the render.
       extra-command: 'scripts/helm-check.sh --policy-only'
+
+  operator:
+    name: Operator codegen & envtest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.mod'
+
+      # CRD and deepcopy code are generated from api/v1alpha1; fail if the
+      # committed copies (deploy/crds and the Helm chart) are stale.
+      - name: Check generated files
+        run: make generate-check
+
+      # Runs the controller against a real kube-apiserver and etcd.
+      - name: Envtest
+        run: make test-envtest

@@ -19,6 +19,7 @@ type runFlags struct {
 	IncludeDiffs bool
 	Timeout      time.Duration
 	Notify       notify.Overrides
+	SummaryFile  string
 }
 
 func newRunCmd() *cobra.Command {
@@ -57,11 +58,24 @@ webhooks, and members), plans or applies changes, and renders a summary report.`
 	cmd.Flags().BoolVar(&flags.IncludeDiffs, "include-diffs", true, "Include granular field-level diffs in summary report")
 	addNotifyFlags(cmd, &flags.Notify)
 	cmd.Flags().DurationVar(&flags.Timeout, "timeout", 0, "Global execution timeout duration (e.g. 15m, 1h; default: no timeout)")
+	addSummaryFileFlag(cmd, &flags.SummaryFile)
 
 	return cmd
 }
 
-func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) error {
+func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) (retErr error) {
+	var (
+		summary  *notify.Summary
+		projects int
+	)
+	defer func() {
+		changed := 0
+		if summary != nil {
+			changed = summary.Changed
+		}
+		writeJobSummary(flags.SummaryFile, "run", summary, projects, changed, retErr)
+	}()
+
 	// 1. Ingest, substitute env vars, unmarshal and validate configuration
 	cfg, sourceDesc, err := config.Load(ctx, globalFlags.ConfigPath, config.LoadOptions{
 		LoaderOptions: []config.LoaderOption{config.WithStdin(cmd.InOrStdin())},
@@ -162,7 +176,10 @@ func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) error {
 		slog.Error("Failed to render execution report", "error", renderErr)
 	}
 
-	summary := notify.FromExecution(result, execErr)
+	if result != nil && result.Metrics != nil {
+		projects = result.Metrics.TargetedProjects
+	}
+	summary = notify.FromExecution(result, execErr)
 	summary.Scope = notifyScope(cfg)
 	summary.ReportPath = globalFlags.OutputFile
 	sendNotifications(ctx, cfg, flags.Notify, summary, notify.Gate{

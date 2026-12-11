@@ -143,7 +143,9 @@ When running in automated environments, set `--log-format json` to stream newlin
 ## 6. Project Layout & Architecture
 
 ```
+api/v1alpha1/               # GitLabFleetPolicy CRD types (Kubernetes operator); run `make generate` after edits
 cmd/gitlab-fleet-governor/  # Dual-mode CLI and AWS Lambda entrypoint
+cmd/gitlab-fleet-governor-operator/  # Kubernetes operator binary (same image, separate so the CLI/Lambda stay small)
 internal/
   audit/                    # Compliance & security audit engine, Excelize multi-sheet report generator, headless SMTP dispatcher
   cli/                      # Cobra subcommands (run, audit, export, validate, lambda, version)
@@ -154,7 +156,9 @@ internal/
   gitlab/                   # Resilient GitLab REST API client (rate limiting, jittered backoff)
   governance/               # 13 modular reconciler engines (push_rules, protected_branches, protected_environments, etc.)
   lambda/                   # AWS Lambda event drivers (EventBridge, S3 Put, Direct JSON)
+  jobsummary/               # Compact JSON run result (--summary-file) read back by the operator
   logging/                  # Structured log/slog handler (text/json formatting)
+  operator/                 # GitLabFleetPolicy controller: validates policy, owns ConfigMap + CronJob, copies run summary to status
   report/                   # Multi-format report renderer (table, json, csv, markdown)
 pkg/version/                # Release Please versioning and build metadata
 ```

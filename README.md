@@ -320,6 +320,7 @@ See [Configuration Reference](https://divmora.github.io/gitlab-fleet-governor/co
 Ready-to-use deployment manifests and cloud infrastructure templates are available:
 
 - **[Kubernetes CronJobs](./deploy/kubernetes/)**: Automated compliance audit (`cronjob-audit.yaml`) and governance enforcement (`cronjob-enforce.yaml`) CronJobs with non-root security hardening, read-only root filesystem, ConfigMap mounts, and Kustomize integration.
+- **[Kubernetes Operator](./docs/operator.md)**: `GitLabFleetPolicy` custom resources (`governor.divmora.com/v1alpha1`) managed by a thin operator in the Helm chart (`operator.enabled=true`). Each policy is validated, scheduled as its own CronJob, and reports projects in scope, drift and license status in `kubectl get gfp`.
 - **[AWS Lambda Serverless (CloudFormation)](./deploy/cloudformation/)**: Production CloudFormation template (`lambda.yaml`) for serverless execution triggered by EventBridge cron schedules or S3 policy uploads.
 - **[AWS ECS Fargate Scheduled Tasks (CloudFormation)](./deploy/cloudformation/)**: Production CloudFormation template (`ecs-fargate.yaml`) for scheduled container tasks on Fargate for large enterprise fleets (>1,000 repositories) where scans require more than Lambda's 15-minute limit.
 
