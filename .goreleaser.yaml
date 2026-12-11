@@ -30,7 +30,7 @@ builds:
       - -s -w
       - -X github.com/divmora/gitlab-fleet-governor/pkg/version.Version={{ .Version }}
       - -X github.com/divmora/gitlab-fleet-governor/pkg/version.GitCommit={{ .FullCommit }}
-      - -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate={{ .Date }}
+      - -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate={{ envOrDefault "RELEASE_BUILD_DATE" .Date }}
     mod_timestamp: '{{ .CommitTimestamp }}'
 
   # ============================================================================
@@ -52,7 +52,7 @@ builds:
       - -s -w
       - -X github.com/divmora/gitlab-fleet-governor/pkg/version.Version={{ .Version }}
       - -X github.com/divmora/gitlab-fleet-governor/pkg/version.GitCommit={{ .FullCommit }}
-      - -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate={{ .Date }}
+      - -X github.com/divmora/gitlab-fleet-governor/pkg/version.BuildDate={{ envOrDefault "RELEASE_BUILD_DATE" .Date }}
     mod_timestamp: '{{ .CommitTimestamp }}'
 
 archives:
