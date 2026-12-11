@@ -100,20 +100,21 @@ settings:
 | Result | Severity |
 |---|---|
 | `run`: failed operation or run error | `critical` |
-| `run`: drift (plan) or applied change | `warning` |
+| `run`: drift found by a plan | `warning` |
+| `run`: change applied successfully | `changed` (shown as a success) |
 | `audit`: CRITICAL or HIGH finding | `critical` |
 | `audit`: MEDIUM or LOW finding | `warning` |
 | Nothing to report | `info` |
 
-A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. Slack, Teams and Google Chat render the same layout, top to bottom:
+A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. `changed` is not an issue, but it is delivered like a `warning`: with the default `min_severity: warning` every apply run that changed something is reported, and `critical` limits a channel to failures. Slack, Teams and Google Chat render the same layout, top to bottom:
 
-1. Title: a severity icon (🔴/🟠/🟢) and the headline, e.g. `🟠 GitLab Fleet Governor: governance plan found 1 issue(s) (0 critical, 1 warning)`.
-2. `Severity: WARNING`.
+1. Title: an icon (🔴 critical, 🟠 warning, ✅ changes applied, 🟢 nothing to report) and the headline, e.g. `🟠 GitLab Fleet Governor: governance plan found 1 issue(s) (0 critical, 1 warning)` or `✅ GitLab Fleet Governor: governance run applied changes to 9 project(s)`.
+2. `Severity: WARNING`, or `Result: CHANGES APPLIED` / `Result: NO ISSUES` when there are no issues.
 3. Counts: Critical, Warning, Scanned, then Changed (apply runs) or Violations (audits), then Mode.
-4. **Findings**: the five most severe items at or above the threshold, each as `SEVERITY source · target: message`, then `…and N more`.
+4. **Findings**: the five most severe items at or above the threshold, issues first, then applied changes (`CHANGED`, in green), each as `SEVERITY source · target: message`, then `…and N more`.
 5. Footer: `Command run | Mode plan | Instances: … | Report: … | Version 0.25.0 | 2026-12-11 05:30 UTC`.
 
-SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, `counts`, `items`, ...).
+SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, `counts`, `items`, ...); `severity` and item severities can be `changed`, and `counts` has a `changed` key.
 
 **Google Chat.** Create the webhook in the space under *Apps & integrations > Webhooks*; the URL must be `https://chat.googleapis.com/v1/spaces/...` and holds the space's `key` and `token`. Each summary is a card in the layout above; mobile notifications show the headline. With `thread_key`, every summary is posted as a reply in the thread with that key (`messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD`), and a new thread is started if it no longer exists. Without it, each summary starts a new thread.
 

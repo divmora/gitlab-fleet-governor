@@ -249,7 +249,7 @@ var teamsEscaper = strings.NewReplacer(`\`, `\\`, "[", `\[`, "]", `\]`, "(", `\(
 func teamsText(s string) string { return teamsEscaper.Replace(s) }
 
 func teamsPayload(s *Summary) map[string]any {
-	style := map[string]string{config.NotifyCritical: "attention", config.NotifyWarning: "warning", config.NotifyInfo: "good"}[s.Severity]
+	style := map[string]string{config.NotifyCritical: "attention", config.NotifyWarning: "warning", config.NotifyChanged: "good", config.NotifyInfo: "good"}[s.Severity]
 	var facts []map[string]string
 	for _, f := range stats(s) {
 		facts = append(facts, map[string]string{"title": f.Title, "value": f.Value})

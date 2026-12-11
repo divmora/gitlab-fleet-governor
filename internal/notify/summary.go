@@ -44,9 +44,12 @@ type Summary struct {
 	GeneratedAt time.Time      `json:"generated_at"`
 	Items       []Item         `json:"items"`
 	TotalItems  int            `json:"total_items"`
+
+	changedTargets int
 }
 
-// Headline is the one-line summary used as the message title.
+// Headline is the one-line summary used as the message title. Changes an
+// apply run made are reported as such, not as issues.
 func (s *Summary) Headline() string {
 	what := "governance run"
 	if s.Command == "audit" {
@@ -59,11 +62,36 @@ func (s *Summary) Headline() string {
 		scope = " in " + s.Scope
 	}
 	c := s.Counts
-	if c[config.NotifyCritical]+c[config.NotifyWarning] == 0 {
+	issues := c[config.NotifyCritical] + c[config.NotifyWarning]
+	changed := s.ChangedTargets()
+	issueText := fmt.Sprintf("found %d issue(s) (%d critical, %d warning)", issues, c[config.NotifyCritical], c[config.NotifyWarning])
+	changedText := fmt.Sprintf("applied changes to %d project(s)", changed)
+	switch {
+	case issues == 0 && changed == 0:
 		return fmt.Sprintf("GitLab Fleet Governor: %s%s found no issues", what, scope)
+	case issues == 0:
+		return fmt.Sprintf("GitLab Fleet Governor: %s%s %s", what, scope, changedText)
+	case changed == 0:
+		return fmt.Sprintf("GitLab Fleet Governor: %s%s %s", what, scope, issueText)
+	default:
+		return fmt.Sprintf("GitLab Fleet Governor: %s%s %s and %s", what, scope, issueText, changedText)
 	}
-	return fmt.Sprintf("GitLab Fleet Governor: %s%s found %d issue(s) (%d critical, %d warning)",
-		what, scope, c[config.NotifyCritical]+c[config.NotifyWarning], c[config.NotifyCritical], c[config.NotifyWarning])
+}
+
+// ChangedTargets is the number of distinct projects or groups with
+// changes applied, counted over all items, not only those kept for a
+// channel.
+func (s *Summary) ChangedTargets() int {
+	if s.changedTargets > 0 || s.Counts[config.NotifyChanged] == 0 {
+		return s.changedTargets
+	}
+	seen := map[string]bool{}
+	for _, it := range s.Items {
+		if it.Severity == config.NotifyChanged {
+			seen[it.Target] = true
+		}
+	}
+	return len(seen)
 }
 
 // ForChannel returns a copy whose items are limited to those at or above
@@ -90,24 +118,41 @@ func newSummary(command, mode string) *Summary {
 		Command:     command,
 		Mode:        mode,
 		Severity:    config.NotifyInfo,
-		Counts:      map[string]int{config.NotifyCritical: 0, config.NotifyWarning: 0, config.NotifyInfo: 0},
+		Counts:      map[string]int{config.NotifyCritical: 0, config.NotifyWarning: 0, config.NotifyChanged: 0, config.NotifyInfo: 0},
 		GeneratedAt: time.Now().UTC(),
+	}
+}
+
+// displayRank orders items and picks the summary severity: issues first,
+// then applied changes, then the rest.
+func displayRank(sev string) int {
+	switch sev {
+	case config.NotifyCritical:
+		return 3
+	case config.NotifyWarning:
+		return 2
+	case config.NotifyChanged:
+		return 1
+	default:
+		return 0
 	}
 }
 
 func (s *Summary) add(it Item) {
 	s.Items = append(s.Items, it)
 	s.Counts[it.Severity]++
-	if config.NotifySeverityRank(it.Severity) > config.NotifySeverityRank(s.Severity) {
+	if displayRank(it.Severity) > displayRank(s.Severity) {
 		s.Severity = it.Severity
 	}
 }
 
 func (s *Summary) finish() {
 	sort.SliceStable(s.Items, func(i, j int) bool {
-		return config.NotifySeverityRank(s.Items[i].Severity) > config.NotifySeverityRank(s.Items[j].Severity)
+		return displayRank(s.Items[i].Severity) > displayRank(s.Items[j].Severity)
 	})
 	s.TotalItems = len(s.Items)
+	s.changedTargets = 0
+	s.changedTargets = s.ChangedTargets()
 }
 
 func label(instance, path string) string {
@@ -115,7 +160,7 @@ func label(instance, path string) string {
 }
 
 // FromExecution summarises a run: failed operations and errors are
-// critical, drift and applied changes are warnings.
+// critical, plan drift is a warning and applied changes are "changed".
 func FromExecution(res *engine.ExecutionResult, execErr error) *Summary {
 	mode := "apply"
 	if res != nil && res.DryRun {
@@ -153,15 +198,17 @@ func FromExecution(res *engine.ExecutionResult, execErr error) *Summary {
 				}
 				s.add(Item{Severity: config.NotifyCritical, Target: target, Source: op.OperationName, Message: msg})
 			case op.HasChanges:
-				verb := "drift detected"
+				// Plan drift still needs fixing: a warning. Changes an
+				// apply run made are a success, reported as changed.
+				verb, sev := "drift detected", config.NotifyWarning
 				if !res.DryRun {
-					verb = "changes applied"
+					verb, sev = "changes applied", config.NotifyChanged
 				}
 				fields := 0
 				for _, d := range op.Diffs {
 					fields += len(d.Fields)
 				}
-				s.add(Item{Severity: config.NotifyWarning, Target: target, Source: op.OperationName, Message: fmt.Sprintf("%s (%d field(s))", verb, fields)})
+				s.add(Item{Severity: sev, Target: target, Source: op.OperationName, Message: fmt.Sprintf("%s (%d field(s))", verb, fields)})
 			}
 		}
 	}

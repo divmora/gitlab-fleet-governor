@@ -41,7 +41,7 @@ func TestFromExecution(t *testing.T) {
 	assert.Equal(t, "run", s.Command)
 	assert.Equal(t, "plan", s.Mode)
 	assert.Equal(t, config.NotifyCritical, s.Severity)
-	assert.Equal(t, map[string]int{"critical": 1, "warning": 1, "info": 0}, s.Counts)
+	assert.Equal(t, map[string]int{"critical": 1, "warning": 1, "changed": 0, "info": 0}, s.Counts)
 	require.Len(t, s.Items, 2)
 	assert.Equal(t, notify.Item{Severity: "critical", Target: "onprem:team/broken", Source: "variables", Message: "403 Forbidden"}, s.Items[0], "most severe first")
 	assert.Equal(t, "drift detected (0 field(s))", s.Items[1].Message)
@@ -67,7 +67,7 @@ func TestFromAudit(t *testing.T) {
 	}
 	s := notify.FromAudit(rep, "fleet-audit.xlsx")
 	assert.Equal(t, config.NotifyCritical, s.Severity)
-	assert.Equal(t, map[string]int{"critical": 1, "warning": 2, "info": 0}, s.Counts, "PASS findings are left out")
+	assert.Equal(t, map[string]int{"critical": 1, "warning": 2, "changed": 0, "info": 0}, s.Counts, "PASS findings are left out")
 	assert.Equal(t, "group_settings", s.Items[0].Source)
 	assert.Equal(t, "fleet-audit.xlsx", s.ReportPath)
 	assert.Equal(t, "0.21.0", s.Version)
@@ -402,12 +402,12 @@ func TestChatChannels_SameLayout(t *testing.T) {
 		if path == "/teams" {
 			text = strings.ReplaceAll(text, `\`, "") // undo Adaptive Card markdown escaping
 		}
-		assert.Contains(t, text, "🔴 GitLab Fleet Governor: governance run found 2 issue(s) (1 critical, 1 warning)", path)
+		assert.Contains(t, text, "🔴 GitLab Fleet Governor: governance run found 1 issue(s) (1 critical, 0 warning) and applied changes to 1 project(s)", path)
 		assert.Contains(t, text, "Severity: CRITICAL", path)
 		for _, stat := range []string{"Critical", "Warning", "Scanned", "Changed", "Mode", "Findings"} {
 			assert.Contains(t, text, stat, path)
 		}
-		assert.Contains(t, text, "CRITICAL", path)
+		assert.Contains(t, text, "CHANGED", path)
 		assert.Contains(t, text, "variables · onprem:team/broken: 403 Forbidden", path)
 		assert.Contains(t, text, "protected_branches · team/drift: changes applied (0 field(s))", path)
 		assert.Contains(t, text, "Command run | Mode apply | Instances: saas, onprem | Version 9.9.9 | ", path)
@@ -437,4 +437,46 @@ func collectStrings(v any) []string {
 		return out
 	}
 	return nil
+}
+
+func TestApplyRun_ChangesAreSuccess(t *testing.T) {
+	res := &engine.ExecutionResult{
+		Metrics: &engine.SummaryMetricsSnapshot{TotalScanned: 9, TotalChanged: 2},
+		TargetResults: []*engine.TargetResult{
+			{TargetPath: "team/a", Operations: []*engine.OperationResult{
+				{OperationName: "approval_rules", Success: true, HasChanges: true},
+				{OperationName: "push_rules", Success: true, HasChanges: true},
+			}},
+			{TargetPath: "team/b", Operations: []*engine.OperationResult{{OperationName: "approval_rules", Success: true, HasChanges: true}}},
+		},
+	}
+	s := notify.FromExecution(res, nil)
+	assert.Equal(t, config.NotifyChanged, s.Severity)
+	assert.Equal(t, 3, s.Counts[config.NotifyChanged])
+	assert.Equal(t, 0, s.Counts[config.NotifyWarning], "applied changes are not issues")
+	assert.Equal(t, "GitLab Fleet Governor: governance run applied changes to 2 project(s)", s.Headline())
+
+	plan := runResult()
+	assert.Equal(t, 1, notify.FromExecution(plan, nil).Counts[config.NotifyWarning], "plan drift stays a warning")
+
+	srv, got := newServer(t, http.StatusOK)
+	d := dispatcherFor(srv, nil)
+	results := d.Dispatch(context.Background(), &config.NotificationsConfig{
+		GoogleChat: &config.GoogleChatNotifyConfig{WebhookURL: srv.URL + "/v1/spaces/X/messages?key=k&token=t"},
+		Slack:      &config.SlackNotifyConfig{WebhookURL: srv.URL + "/slack", MinSeverity: config.NotifyCritical},
+	}, s)
+	require.Len(t, results, 2)
+	assert.True(t, results[1].Sent || results[0].Sent, "the default min_severity (warning) still reports apply runs")
+	for _, r := range results {
+		if r.Channel == "slack" {
+			assert.Contains(t, r.Skipped, "below min_severity critical", "min_severity critical only reports failures")
+		}
+	}
+	var body any
+	require.NoError(t, json.Unmarshal(got.bodies["/v1/spaces/X/messages"], &body))
+	text := strings.Join(collectStrings(body), "\n")
+	assert.Contains(t, text, "✅ GitLab Fleet Governor: governance run applied changes to 2 project(s)")
+	assert.Contains(t, text, "Result: CHANGES APPLIED")
+	assert.Contains(t, text, `<font color="#2E7D32"><b>CHANGED</b></font> approval_rules · team/a: changes applied`)
+	assert.NotContains(t, text, "WARNING</b>")
 }
