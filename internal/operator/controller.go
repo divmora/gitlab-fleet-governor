@@ -247,11 +247,37 @@ func (r *Reconciler) checkLicense(ctx context.Context, p *governorv1alpha1.GitLa
 	case production && ls.MaxProjects > 0 && status.ProjectsGoverned > ls.MaxProjects:
 		set(metav1.ConditionFalse, "ProjectLimitExceeded", fmt.Sprintf(
 			"Last run governed %d projects; the license allows %d", status.ProjectsGoverned, ls.MaxProjects))
+	case lastRunLicenseError(status) != "":
+		// The operator and the run pod verify the license separately, and a
+		// node-locked license depends on where it is checked. Trust the run:
+		// Licensed must not read True while runs reject the license.
+		set(metav1.ConditionFalse, "RunRejected", fmt.Sprintf(
+			"The license verifies in the operator, but the last run (Job %s) rejected it: %s",
+			status.LastRun.JobName, lastRunLicenseError(status)))
 	case res.InGracePeriod:
 		set(metav1.ConditionTrue, "GracePeriod", res.Message)
 	default:
 		set(metav1.ConditionTrue, "Valid", fmt.Sprintf("%s license valid, %d days remaining", ls.Plan, res.DaysRemaining))
 	}
+}
+
+// lastRunLicenseError returns the license error of the last run, starting at
+// the license error prefix, or "" if the last run did not fail on the license.
+func lastRunLicenseError(status *governorv1alpha1.GitLabFleetPolicyStatus) string {
+	run := status.LastRun
+	if run == nil || run.Result != resultFailed {
+		return ""
+	}
+	for _, prefix := range []string{license.VerificationFailedErrorPrefix, license.RevokedErrorPrefix} {
+		if i := strings.Index(run.Message, prefix); i >= 0 {
+			msg := run.Message[i:]
+			if j := strings.IndexByte(msg, '\n'); j >= 0 {
+				msg = msg[:j]
+			}
+			return strings.TrimSpace(msg)
+		}
+	}
+	return ""
 }
 
 func (r *Reconciler) readSecretKey(ctx context.Context, ns string, ref *corev1.SecretKeySelector, defaultKey string) (string, error) {

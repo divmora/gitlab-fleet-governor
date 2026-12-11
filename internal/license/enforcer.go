@@ -186,9 +186,9 @@ func Enforce(opts EnforcementOptions) (*ValidationStatus, error) {
 			// must not be possible to fall back to the dry-run exemption by
 			// supplying a bad token.
 			if errors.Is(err, liblicense.ErrLicenseRevoked) {
-				return status, fmt.Errorf("COMMERCIAL LICENSE REVOKED: %w", err)
+				return status, fmt.Errorf("%s: %w", RevokedErrorPrefix, err)
 			}
-			return status, fmt.Errorf("commercial license verification failed: %w", err)
+			return status, fmt.Errorf("%s: %w", VerificationFailedErrorPrefix, err)
 		}
 
 		maxProjects := GetClaimsMaxProjects(status.Claims)

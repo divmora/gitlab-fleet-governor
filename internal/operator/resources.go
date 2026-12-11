@@ -113,6 +113,18 @@ func defaultResources() corev1.ResourceRequirements {
 	}
 }
 
+// automountToken reports whether run pods mount the service account token.
+// It defaults to true because the license check resolves the cluster
+// fingerprint (fp:k8s:) from the mounted token, CA and namespace; without
+// them it falls back to a per-node host fingerprint and a cluster-bound
+// license can never match.
+func automountToken(job governorv1alpha1.JobSettings) bool {
+	if job.AutomountServiceAccountToken != nil {
+		return *job.AutomountServiceAccountToken
+	}
+	return true
+}
+
 // buildCronJobSpec renders the desired CronJob spec for a policy.
 func buildCronJobSpec(p *governorv1alpha1.GitLabFleetPolicy, image string) (batchv1.CronJobSpec, error) {
 	if image == "" {
@@ -153,7 +165,7 @@ func buildCronJobSpec(p *governorv1alpha1.GitLabFleetPolicy, image string) (batc
 					Spec: corev1.PodSpec{
 						RestartPolicy:                corev1.RestartPolicyNever,
 						ServiceAccountName:           job.ServiceAccountName,
-						AutomountServiceAccountToken: new(false),
+						AutomountServiceAccountToken: new(automountToken(job)),
 						ImagePullSecrets:             job.ImagePullSecrets,
 						NodeSelector:                 job.NodeSelector,
 						Tolerations:                  job.Tolerations,

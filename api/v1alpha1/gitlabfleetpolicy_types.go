@@ -124,10 +124,17 @@ type JobSettings struct {
 	ImagePullPolicy corev1.PullPolicy `json:"imagePullPolicy,omitempty"`
 	// +optional
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
-	// ServiceAccountName for the run pods. The runs do not call the
-	// Kubernetes API, so the token is not mounted.
+	// ServiceAccountName for the run pods. The service account needs no
+	// RBAC.
 	// +optional
 	ServiceAccountName string `json:"serviceAccountName,omitempty"`
+	// AutomountServiceAccountToken mounts the service account token in the
+	// run pods. Defaults to true: the license check reads the token, CA and
+	// namespace to identify the cluster, so a license bound to the cluster
+	// (fp:k8s:) fails without it. Set false only for licenses that are not
+	// node-locked.
+	// +optional
+	AutomountServiceAccountToken *bool `json:"automountServiceAccountToken,omitempty"`
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
 	// Env adds environment variables (for example SMTP_* or notification

@@ -114,7 +114,7 @@ func TestReconcileCreatesConfigMapAndCronJob(t *testing.T) {
 
 	pod := cj.Spec.JobTemplate.Spec.Template.Spec
 	assert.Equal(t, corev1.RestartPolicyNever, pod.RestartPolicy)
-	assert.False(t, *pod.AutomountServiceAccountToken)
+	assert.True(t, *pod.AutomountServiceAccountToken, "cluster-bound licenses read the service account mount")
 	ctr := pod.Containers[0]
 	assert.Equal(t, "ghcr.io/divmora/gitlab-fleet-governor:test", ctr.Image)
 	assert.Equal(t, []string{"run", "--config=/etc/gitlab-fleet-governor/policy.yaml", "--dry-run=true", "--report-format=json", "--log-format=json", "--summary-file=/dev/termination-log"}, ctr.Args)
@@ -241,6 +241,65 @@ func TestReconcileLicenseInvalidAndMissing(t *testing.T) {
 	cond := condition(got, governorv1alpha1.ConditionLicensed)
 	assert.Equal(t, "Invalid", cond.Reason)
 	assert.Contains(t, cond.Message, "signature mismatch")
+}
+
+func TestReconcileAutomountTokenOptOut(t *testing.T) {
+	p := newPolicy(t, validPolicy)
+	p.Spec.Job.AutomountServiceAccountToken = new(false)
+	r, c := newReconciler(t, p)
+	reconcileOnce(t, r)
+
+	cj := &batchv1.CronJob{}
+	require.NoError(t, c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: "fleet"}, cj))
+	assert.False(t, *cj.Spec.JobTemplate.Spec.Template.Spec.AutomountServiceAccountToken)
+}
+
+func TestReconcileLicenseRejectedByRun(t *testing.T) {
+	p := newPolicy(t, validPolicy)
+	p.Spec.LicenseRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "license"}}
+	r, c := newReconciler(t, p, licenseSecret("tok"))
+	r.VerifyLicense = func(string) (*license.ValidationStatus, error) {
+		return &license.ValidationStatus{Valid: true, DaysRemaining: 30, Claims: &license.Claims{Plan: "pro"}}, nil
+	}
+	got := reconcileOnce(t, r)
+	assert.Equal(t, "Valid", condition(got, governorv1alpha1.ConditionLicensed).Reason)
+
+	// The operator verifies the license, but the run pod resolves a different
+	// node fingerprint and rejects it.
+	now := time.Now().UTC().Truncate(time.Second)
+	runErr := "governance execution failed: " + license.VerificationFailedErrorPrefix +
+		`: license: node fingerprint mismatch: local machine "fp:host:abc" (host) does not match license bound to "fp:k8s:def"`
+	addFinishedJob(t, c, "fleet-1", now, false,
+		summaryJSON(t, jobsummary.Summary{Command: "run", Mode: "apply", Success: false, Error: runErr}))
+	got = reconcileOnce(t, r)
+	cond := condition(got, governorv1alpha1.ConditionLicensed)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, "RunRejected", cond.Reason)
+	assert.Contains(t, cond.Message, "fleet-1")
+	assert.Contains(t, cond.Message, "node fingerprint mismatch")
+	assert.NotContains(t, cond.Message, "governance execution failed")
+
+	// The next successful run clears it.
+	addFinishedJob(t, c, "fleet-2", now.Add(time.Hour), true,
+		summaryJSON(t, jobsummary.Summary{Command: "run", Mode: "apply", Success: true, Projects: 3}))
+	got = reconcileOnce(t, r)
+	cond = condition(got, governorv1alpha1.ConditionLicensed)
+	assert.Equal(t, metav1.ConditionTrue, cond.Status)
+	assert.Equal(t, "Valid", cond.Reason)
+}
+
+func TestReconcileNonLicenseRunFailureKeepsLicensed(t *testing.T) {
+	p := newPolicy(t, validPolicy)
+	p.Spec.LicenseRef = &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "license"}}
+	r, c := newReconciler(t, p, licenseSecret("tok"))
+	r.VerifyLicense = func(string) (*license.ValidationStatus, error) {
+		return &license.ValidationStatus{Valid: true, DaysRemaining: 30, Claims: &license.Claims{Plan: "pro"}}, nil
+	}
+	reconcileOnce(t, r)
+	addFinishedJob(t, c, "fleet-1", time.Now(), false,
+		summaryJSON(t, jobsummary.Summary{Command: "run", Mode: "apply", Success: false, Error: "GET /groups: 401 Unauthorized"}))
+	got := reconcileOnce(t, r)
+	assert.Equal(t, "Valid", condition(got, governorv1alpha1.ConditionLicensed).Reason)
 }
 
 // addFinishedJob adds a finished Job owned by the policy's CronJob and its pod
