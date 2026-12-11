@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -85,6 +87,15 @@ func (d *Dispatcher) Dispatch(ctx context.Context, n *config.NotificationsConfig
 	}
 	if c := n.Teams; c != nil {
 		try("teams", c.MinSeverity, func(cs *Summary) error { return d.postJSON(ctx, c.WebhookURL, teamsPayload(cs)) })
+	}
+	if c := n.GoogleChat; c != nil {
+		try("google_chat", c.MinSeverity, func(cs *Summary) error {
+			u, err := googleChatURL(c.WebhookURL, c.ThreadKey)
+			if err != nil {
+				return err
+			}
+			return d.postJSON(ctx, u, googleChatPayload(cs, c.ThreadKey))
+		})
 	}
 	if c := n.Webhook; c != nil {
 		try("webhook", c.MinSeverity, func(cs *Summary) error { return d.postJSON(ctx, c.URL, cs) })
@@ -299,4 +310,92 @@ func teamsPayload(s *Summary) map[string]any {
 			},
 		}},
 	}
+}
+
+// ----------------------------------------------------------------------------
+// Google Chat (space webhook, cardsV2)
+// ----------------------------------------------------------------------------
+
+// googleChatText escapes card text, which accepts a small HTML subset, so
+// GitLab text can't add links or formatting.
+func googleChatText(s string) string { return html.EscapeString(s) }
+
+func severityIcon(severity string) string {
+	switch severity {
+	case config.NotifyCritical:
+		return "🔴"
+	case config.NotifyWarning:
+		return "🟠"
+	default:
+		return "🟢"
+	}
+}
+
+// googleChatURL adds the reply option that keeps messages with the same
+// thread key in one thread. The webhook's key and token are kept as is.
+func googleChatURL(raw, threadKey string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if strings.TrimSpace(threadKey) == "" {
+		return raw, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		// The URL holds the secret: don't echo it back.
+		return "", errors.New("invalid webhook URL")
+	}
+	q := u.Query()
+	q.Set("messageReplyOption", "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD")
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
+
+func googleChatPayload(s *Summary, threadKey string) map[string]any {
+	counts := fmt.Sprintf(`<b>Critical</b>: <font color="%s">%d</font>   <b>Warning</b>: <font color="%s">%d</font>   <b>Scanned</b>: %d   <b>Mode</b>: %s`,
+		colour(config.NotifyCritical), s.Counts[config.NotifyCritical], colour(config.NotifyWarning), s.Counts[config.NotifyWarning], s.Scanned, googleChatText(s.Mode))
+	sections := []map[string]any{
+		{"widgets": []map[string]any{{"textParagraph": map[string]any{"text": counts}}}},
+	}
+	if len(s.Items) > 0 {
+		var lines []string
+		for _, it := range s.Items {
+			lines = append(lines, fmt.Sprintf(`<font color="%s"><b>%s</b></font> %s · %s: %s`,
+				colour(it.Severity), strings.ToUpper(it.Severity), googleChatText(it.Source), googleChatText(it.Target), googleChatText(truncateText(it.Message, 200))))
+		}
+		if more := s.TotalItems - len(s.Items); more > 0 {
+			lines = append(lines, fmt.Sprintf("<i>…and %d more</i>", more))
+		}
+		sections = append(sections, map[string]any{
+			"header":  "Findings",
+			"widgets": []map[string]any{{"textParagraph": map[string]any{"text": strings.Join(lines, "<br>")}}},
+		})
+	}
+	footer := []string{"Command " + s.Command, "Mode " + s.Mode}
+	if ctx := contextLine(s); ctx != "" {
+		footer = append(footer, ctx)
+	}
+	if !s.GeneratedAt.IsZero() {
+		footer = append(footer, s.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC"))
+	}
+	sections = append(sections, map[string]any{
+		"widgets": []map[string]any{{"textParagraph": map[string]any{"text": "<i>" + googleChatText(strings.Join(footer, " | ")) + "</i>"}}},
+	})
+
+	payload := map[string]any{
+		// Shown where the card can't be, such as mobile notifications.
+		"fallbackText": s.Headline(),
+		"cardsV2": []map[string]any{{
+			"cardId": "glfg-summary",
+			"card": map[string]any{
+				"header": map[string]any{
+					"title":    truncateText(severityIcon(s.Severity)+" "+s.Headline(), 200),
+					"subtitle": fmt.Sprintf("Severity: %s", strings.ToUpper(s.Severity)),
+				},
+				"sections": sections,
+			},
+		}},
+	}
+	if k := strings.TrimSpace(threadKey); k != "" {
+		payload["thread"] = map[string]any{"threadKey": k}
+	}
+	return payload
 }

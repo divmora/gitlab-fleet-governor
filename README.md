@@ -225,7 +225,7 @@ gitlab-fleet-governor validate -c policies/enterprise.yaml
 ```
 
 #### Notifications
-`run` and `audit` can send a summary to Slack, Microsoft Teams, AWS SNS or any HTTPS webhook (Pro). Keep webhook URLs in the environment:
+`run` and `audit` can send a summary to Slack, Microsoft Teams, Google Chat, AWS SNS or any HTTPS webhook (Pro). Keep webhook URLs in the environment:
 ```bash
 export GLFG_SLACK_WEBHOOK_URL="https://hooks.slack.com/services/..."
 gitlab-fleet-governor audit -c policies/enterprise.yaml -o fleet-audit.xlsx --notify-min-severity critical

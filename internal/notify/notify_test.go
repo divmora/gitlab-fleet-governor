@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -81,8 +82,9 @@ func TestForChannel(t *testing.T) {
 }
 
 type capture struct {
-	mu     sync.Mutex
-	bodies map[string][]byte
+	mu      sync.Mutex
+	bodies  map[string][]byte
+	queries map[string]string
 }
 
 func (c *capture) handler(status int) http.HandlerFunc {
@@ -90,6 +92,7 @@ func (c *capture) handler(status int) http.HandlerFunc {
 		b, _ := io.ReadAll(r.Body)
 		c.mu.Lock()
 		c.bodies[r.URL.Path] = b
+		c.queries[r.URL.Path] = r.URL.RawQuery
 		c.mu.Unlock()
 		w.WriteHeader(status)
 	}
@@ -97,7 +100,7 @@ func (c *capture) handler(status int) http.HandlerFunc {
 
 func newServer(t *testing.T, status int) (*httptest.Server, *capture) {
 	t.Helper()
-	c := &capture{bodies: map[string][]byte{}}
+	c := &capture{bodies: map[string][]byte{}, queries: map[string]string{}}
 	srv := httptest.NewTLSServer(c.handler(status))
 	t.Cleanup(srv.Close)
 	return srv, c
@@ -253,4 +256,120 @@ func TestSend_ValidationAndLicence(t *testing.T) {
 	require.Len(t, results, 1)
 	assert.True(t, results[0].Sent)
 	assert.NotEmpty(t, got.bodies["/hook"])
+}
+
+func TestDispatch_GoogleChat(t *testing.T) {
+	srv, got := newServer(t, http.StatusOK)
+	d := dispatcherFor(srv, nil)
+
+	res := runResult()
+	res.TargetResults[1].TargetPath = `team/<a href="https://evil.example">x</a>`
+	res.TargetResults[2].Operations[0].Error = errors.New(strings.Repeat("e", 300))
+	s := notify.FromExecution(res, nil)
+
+	results := d.Dispatch(context.Background(), &config.NotificationsConfig{
+		GoogleChat: &config.GoogleChatNotifyConfig{WebhookURL: srv.URL + "/v1/spaces/AAA/messages?key=k1&token=t1", ThreadKey: "fleet-governor"},
+	}, s)
+	require.Len(t, results, 1)
+	require.True(t, results[0].Sent, "%v", results[0].Err)
+	assert.Equal(t, "google_chat", results[0].Channel)
+
+	q := got.queries["/v1/spaces/AAA/messages"]
+	assert.Contains(t, q, "key=k1")
+	assert.Contains(t, q, "token=t1")
+	assert.Contains(t, q, "messageReplyOption=REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD")
+
+	var msg struct {
+		FallbackText string `json:"fallbackText"`
+		Thread       struct {
+			ThreadKey string `json:"threadKey"`
+		} `json:"thread"`
+		CardsV2 []struct {
+			CardID string `json:"cardId"`
+			Card   struct {
+				Header struct {
+					Title    string `json:"title"`
+					Subtitle string `json:"subtitle"`
+				} `json:"header"`
+				Sections []struct {
+					Header  string `json:"header"`
+					Widgets []struct {
+						TextParagraph struct {
+							Text string `json:"text"`
+						} `json:"textParagraph"`
+					} `json:"widgets"`
+				} `json:"sections"`
+			} `json:"card"`
+		} `json:"cardsV2"`
+	}
+	require.NoError(t, json.Unmarshal(got.bodies["/v1/spaces/AAA/messages"], &msg))
+	assert.Equal(t, s.Headline(), msg.FallbackText)
+	assert.Equal(t, "fleet-governor", msg.Thread.ThreadKey)
+	require.Len(t, msg.CardsV2, 1)
+	card := msg.CardsV2[0].Card
+	assert.Equal(t, "glfg-summary", msg.CardsV2[0].CardID)
+	assert.True(t, strings.HasPrefix(card.Header.Title, "🔴 "), card.Header.Title)
+	assert.Contains(t, card.Header.Title, "1 critical, 1 warning")
+	assert.Equal(t, "Severity: CRITICAL", card.Header.Subtitle)
+
+	require.Len(t, card.Sections, 3, "counts, findings, footer")
+	assert.Contains(t, card.Sections[0].Widgets[0].TextParagraph.Text, "<b>Scanned</b>: 3")
+	assert.Equal(t, "Findings", card.Sections[1].Header)
+	findings := card.Sections[1].Widgets[0].TextParagraph.Text
+	assert.Contains(t, findings, `<font color="#D93025"><b>CRITICAL</b></font> variables · onprem:team/broken: `)
+	assert.Contains(t, findings, strings.Repeat("e", 199)+"…", "long messages are truncated")
+	assert.NotContains(t, findings, "<a href", "GitLab text can't add links")
+	assert.Contains(t, findings, "&lt;a href=")
+	footer := card.Sections[2].Widgets[0].TextParagraph.Text
+	assert.Contains(t, footer, "Command run | Mode plan | Instances: saas, onprem")
+	assert.Contains(t, footer, " UTC")
+}
+
+func TestDispatch_GoogleChatWithoutThread(t *testing.T) {
+	srv, got := newServer(t, http.StatusForbidden)
+	d := dispatcherFor(srv, nil)
+	clean := notify.FromExecution(&engine.ExecutionResult{Metrics: &engine.SummaryMetricsSnapshot{TotalScanned: 2}}, nil)
+
+	results := d.Dispatch(context.Background(), &config.NotificationsConfig{
+		GoogleChat: &config.GoogleChatNotifyConfig{WebhookURL: srv.URL + "/v1/spaces/B/messages?key=k&token=secret-token", MinSeverity: "info"},
+	}, clean)
+	require.Len(t, results, 1)
+	require.Error(t, results[0].Err)
+	assert.Contains(t, results[0].Err.Error(), "HTTP 403")
+	assert.NotContains(t, results[0].Err.Error(), "secret-token", "errors never contain the webhook key or token")
+
+	assert.NotContains(t, got.queries["/v1/spaces/B/messages"], "messageReplyOption")
+	var msg map[string]any
+	require.NoError(t, json.Unmarshal(got.bodies["/v1/spaces/B/messages"], &msg))
+	assert.NotContains(t, msg, "thread")
+	card := msg["cardsV2"].([]any)[0].(map[string]any)["card"].(map[string]any)
+	assert.Len(t, card["sections"], 2, "no findings section when there is nothing to report")
+	assert.True(t, strings.HasPrefix(card["header"].(map[string]any)["title"].(string), "🟢 "))
+}
+
+func TestResolve_GoogleChat(t *testing.T) {
+	env := map[string]string{
+		notify.EnvGoogleChatWebhook:   "https://chat.googleapis.com/v1/spaces/ENV/messages?key=k&token=t",
+		notify.EnvGoogleChatThreadKey: "env-thread",
+		notify.EnvMinSeverity:         "critical",
+	}
+	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+
+	n := notify.Resolve(nil, notify.Overrides{}, lookup)
+	require.NotNil(t, n.GoogleChat)
+	assert.Equal(t, env[notify.EnvGoogleChatWebhook], n.GoogleChat.WebhookURL)
+	assert.Equal(t, "env-thread", n.GoogleChat.ThreadKey)
+	assert.Equal(t, "critical", n.GoogleChat.MinSeverity)
+	assert.Equal(t, []string{"notify.google_chat"}, notify.Features(n))
+
+	policy := &config.NotificationsConfig{GoogleChat: &config.GoogleChatNotifyConfig{WebhookURL: "https://chat.googleapis.com/v1/spaces/POL/messages", ThreadKey: "policy-thread"}}
+	n = notify.Resolve(policy, notify.Overrides{}, lookup)
+	assert.Equal(t, "https://chat.googleapis.com/v1/spaces/POL/messages", n.GoogleChat.WebhookURL, "policy wins over env")
+	assert.Equal(t, "policy-thread", n.GoogleChat.ThreadKey, "policy thread key wins over env")
+
+	n = notify.Resolve(policy, notify.Overrides{GoogleChatWebhook: "https://chat.googleapis.com/v1/spaces/FLAG/messages", GoogleChatThreadKey: "flag-thread", MinSeverity: "info"}, lookup)
+	assert.Equal(t, "https://chat.googleapis.com/v1/spaces/FLAG/messages", n.GoogleChat.WebhookURL, "flags win")
+	assert.Equal(t, "flag-thread", n.GoogleChat.ThreadKey)
+	assert.Equal(t, "info", n.GoogleChat.MinSeverity)
+	assert.Equal(t, "policy-thread", policy.GoogleChat.ThreadKey, "the policy is not modified")
 }
