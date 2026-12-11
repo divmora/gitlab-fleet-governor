@@ -95,6 +95,19 @@ The container command is `gitlab-fleet-governor <subcommand> --config=... --log-
 
 Audit reports go to `/reports`, an `emptyDir` unless `reports.existingClaim` names a PVC.
 
+## Operator
+
+`operator.enabled=true` adds the GitLabFleetPolicy operator: a Deployment running `gitlab-fleet-governor-operator` (shipped in the same image), its ServiceAccount and RBAC, and the `gitlabfleetpolicies.governor.divmora.com` CRD. Each `GitLabFleetPolicy` then gets its own validated ConfigMap and CronJob, and its status shows the last run, projects in scope, drift and license. See [docs/operator.md](../../../docs/operator.md).
+
+The operator works next to the CronJobs above, or alone: disable every `cronJobs.<name>` and the chart renders no Secret, policy ConfigMap or test pod, since each policy references its own token and license Secrets.
+
+```bash
+helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
+  --namespace gitlab-fleet-governor --create-namespace \
+  --set operator.enabled=true \
+  --set cronJobs.audit.enabled=false --set cronJobs.enforce.enabled=false
+```
+
 ## Values
 
 | Key | Default | Description |
@@ -131,6 +144,17 @@ Audit reports go to `/reports`, an `emptyDir` unless `reports.existingClaim` nam
 | `cronJobs.audit` | daily 01:00, xlsx report | |
 | `cronJobs.enforce` | every 6 h, `dryRun: true` | |
 | `tests.enabled` | `true` | `helm test` pod that runs `validate` |
+| `operator.enabled` | `false` | Install the GitLabFleetPolicy operator |
+| `operator.crds.install` | `true` | Install the CRD with the chart |
+| `operator.crds.keep` | `true` | Keep the CRD (and every policy) on `helm uninstall` |
+| `operator.replicaCount` | `1` | |
+| `operator.leaderElection` | `true` | |
+| `operator.watchNamespaces` | `[]` | Empty: whole cluster (ClusterRole). Otherwise a Role per namespace |
+| `operator.jobImage` | `""` | Default run pod image; defaults to the chart image |
+| `operator.rbac.create` | `true` | |
+| `operator.serviceAccount.*` | | `create`, `name` (default `<fullname>-operator`), `annotations` |
+| `operator.metrics.port` / `operator.metrics.service.enabled` | `8080` / `false` | Prometheus metrics |
+| `operator.*` pod settings | see `values.yaml` | `podAnnotations`, `podLabels`, security contexts, `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `extraArgs`, `extraEnv` |
 
 `values.schema.json` validates these on install and upgrade.
 

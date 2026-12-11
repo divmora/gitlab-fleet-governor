@@ -6,7 +6,9 @@ cronJobs:
     enabled: false
 operator:
   enabled: true
-  leaderElection: false
+  # kubeconform has no CRD schema; scripts/helm-check.sh checks the CRD.
   crds:
+    install: false
     keep: false
+  leaderElection: false
   jobImage: ghcr.io/divmora/gitlab-fleet-governor:pinned

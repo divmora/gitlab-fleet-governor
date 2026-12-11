@@ -3,6 +3,9 @@ secret:
   gitlabToken: glpat-ci-placeholder
 operator:
   enabled: true
+  # kubeconform has no CRD schema; scripts/helm-check.sh checks the CRD.
+  crds:
+    install: false
   watchNamespaces:
     - governance
     - platform

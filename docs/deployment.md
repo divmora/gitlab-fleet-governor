@@ -79,6 +79,10 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 
 The enforce job runs with `--dry-run=true` until you set `cronJobs.enforce.dryRun=false`.
 
+### Kubernetes Operator
+
+Set `operator.enabled=true` in the chart to manage fleets as `GitLabFleetPolicy` resources instead of (or next to) the chart's CronJobs. The operator validates each policy, keeps a CronJob per policy, and writes every run's result (projects in scope, drift, license) into the resource's status. See [Kubernetes Operator](operator.md).
+
 ### Manual Trigger
 
 ```bash
