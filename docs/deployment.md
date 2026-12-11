@@ -66,6 +66,19 @@ kubectl create secret generic gitlab-fleet-governor-secret \
 kubectl apply -k deploy/kubernetes/
 ```
 
+### Helm Chart
+
+The [Helm chart](https://github.com/divmora/gitlab-fleet-governor/tree/main/deploy/helm/gitlab-fleet-governor) wraps the same CronJobs with values for schedules, policy source (inline, your own ConfigMap, or S3), an existing Secret, image, resources and IRSA annotations. It is published to GHCR with every release.
+
+```bash
+helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
+  --namespace gitlab-fleet-governor --create-namespace \
+  --set secret.gitlabToken=glpat-YOUR_TOKEN \
+  --set-file policy.raw=./policy.yaml
+```
+
+The enforce job runs with `--dry-run=true` until you set `cronJobs.enforce.dryRun=false`.
+
 ### Manual Trigger
 
 ```bash

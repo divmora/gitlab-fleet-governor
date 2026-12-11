@@ -1,0 +1,57 @@
+name: Helm Chart Publish
+
+# Packages deploy/helm/gitlab-fleet-governor and pushes it to GHCR as an OCI
+# artifact (oci://ghcr.io/<owner>/charts/gitlab-fleet-governor) whenever a
+# release tag is pushed. release-please keeps the chart version in step with
+# the app version, so the chart for v0.24.0 is published as 0.24.0.
+on:
+  push:
+    tags: [ 'v*.*.*' ]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag to publish the chart from (e.g. v0.24.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    name: Package and push chart
+    runs-on: ubuntu-latest
+    env:
+      CHART_DIR: deploy/helm/gitlab-fleet-governor
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag_name || github.ref }}
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+
+      - name: Check chart version matches the tag
+        env:
+          TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          chart_version="$(helm show chart "$CHART_DIR" | awk '/^version:/ {print $2}')"
+          if [ "v${chart_version}" != "${TAG}" ]; then
+            echo "::error::Chart version ${chart_version} does not match tag ${TAG}"
+            exit 1
+          fi
+
+      - name: Package chart
+        run: helm package "$CHART_DIR" --destination dist
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Push chart
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          helm push dist/gitlab-fleet-governor-*.tgz "oci://ghcr.io/${owner}/charts"

@@ -1,0 +1,140 @@
+{{- include "gfg.validate" . }}
+{{- $root := . }}
+{{- range $name, $job := .Values.cronJobs }}
+{{- if and $job $job.enabled }}
+{{- /* jobDefaults with the job's keys laid on top (shallow: a job's block replaces the default block whole) */}}
+{{- $j := deepCopy $root.Values.jobDefaults }}
+{{- range $k, $v := $job }}{{ $_ := set $j $k $v }}{{ end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-%s" (include "gfg.fullname" $root) $name | trunc 52 | trimSuffix "-" }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "gfg.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  schedule: {{ required (printf "cronJobs.%s.schedule is required" $name) $j.schedule | quote }}
+  {{- with $j.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  suspend: {{ $j.suspend }}
+  concurrencyPolicy: {{ $j.concurrencyPolicy }}
+  {{- if not (kindIs "invalid" $j.startingDeadlineSeconds) }}
+  startingDeadlineSeconds: {{ $j.startingDeadlineSeconds }}
+  {{- end }}
+  successfulJobsHistoryLimit: {{ $j.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ $j.failedJobsHistoryLimit }}
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "gfg.selectorLabels" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+    spec:
+      backoffLimit: {{ $j.backoffLimit }}
+      {{- if not (kindIs "invalid" $j.activeDeadlineSeconds) }}
+      activeDeadlineSeconds: {{ $j.activeDeadlineSeconds }}
+      {{- end }}
+      {{- if not (kindIs "invalid" $j.ttlSecondsAfterFinished) }}
+      ttlSecondsAfterFinished: {{ $j.ttlSecondsAfterFinished }}
+      {{- end }}
+      template:
+        metadata:
+          labels:
+            {{- include "gfg.selectorLabels" $root | nindent 12 }}
+            app.kubernetes.io/component: {{ $name }}
+            {{- with $j.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $j.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        spec:
+          serviceAccountName: {{ include "gfg.serviceAccountName" $root }}
+          automountServiceAccountToken: {{ $root.Values.serviceAccount.automountServiceAccountToken }}
+          restartPolicy: {{ $j.restartPolicy }}
+          {{- with $root.Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $j.priorityClassName }}
+          priorityClassName: {{ . }}
+          {{- end }}
+          {{- with $j.podSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: governor
+              image: {{ include "gfg.image" $root }}
+              imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+              command:
+                - /usr/local/bin/gitlab-fleet-governor
+                - {{ required (printf "cronJobs.%s.subcommand is required" $name) $j.subcommand }}
+                - --config={{ include "gfg.configPath" $root }}
+                - --log-level={{ $root.Values.logLevel }}
+                - --log-format={{ $root.Values.logFormat }}
+                {{- if not (kindIs "invalid" $j.dryRun) }}
+                - --dry-run={{ $j.dryRun }}
+                {{- end }}
+                {{- range concat ($j.args | default list) ($j.extraArgs | default list) }}
+                - {{ . | quote }}
+                {{- end }}
+              {{- with $j.securityContext }}
+              securityContext:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              env:
+                - name: HOME
+                  value: /tmp
+                {{- include "gfg.secretEnv" $root | nindent 16 }}
+                {{- with $j.extraEnv }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+              {{- with $j.extraEnvFrom }}
+              envFrom:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              {{- with $j.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                {{- include "gfg.policyVolumeMount" $root | nindent 16 }}
+                - name: tmp-dir
+                  mountPath: /tmp
+                - name: reports-dir
+                  mountPath: /reports
+                {{- with $j.extraVolumeMounts }}
+                {{- toYaml . | nindent 16 }}
+                {{- end }}
+          volumes:
+            {{- include "gfg.policyVolume" $root | nindent 12 }}
+            - name: tmp-dir
+              emptyDir: {}
+            - name: reports-dir
+              {{- if $root.Values.reports.existingClaim }}
+              persistentVolumeClaim:
+                claimName: {{ $root.Values.reports.existingClaim }}
+              {{- else }}
+              emptyDir: {}
+              {{- end }}
+            {{- with $j.extraVolumes }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $j.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $j.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $j.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
+{{- end }}

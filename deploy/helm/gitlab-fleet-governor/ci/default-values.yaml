@@ -1,0 +1,3 @@
+# Chart defaults plus the one required value.
+secret:
+  gitlabToken: glpat-ci-placeholder

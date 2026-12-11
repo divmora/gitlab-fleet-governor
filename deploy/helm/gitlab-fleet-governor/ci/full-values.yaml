@@ -1,0 +1,52 @@
+# Exercises most knobs at once.
+fullnameOverride: governor
+commonLabels:
+  team: platform
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+imagePullSecrets:
+  - name: ghcr
+policy:
+  existingConfigMap: fleet-policy
+  existingConfigMapKey: governance.yaml
+secret:
+  gitlabToken: glpat-ci-placeholder
+  gitlabBaseUrl: https://gitlab.example.com/api/v4
+  licenseKey: lic-ci-placeholder
+  annotations:
+    example.com/rotated: "2026-01-01"
+  smtp:
+    host: smtp.example.com
+    port: 465
+    from: governor@example.com
+    to: platform@example.com
+reports:
+  existingClaim: governor-reports
+jobDefaults:
+  timeZone: Asia/Kolkata
+  ttlSecondsAfterFinished: 86400
+  priorityClassName: low
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations:
+    - key: batch
+      operator: Exists
+      effect: NoSchedule
+  podAnnotations:
+    example.com/scrape: "false"
+cronJobs:
+  enforce:
+    dryRun: false
+    schedule: "30 */4 * * *"
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+  weekly-drift:
+    enabled: true
+    schedule: "0 3 * * 0"
+    subcommand: audit
+    args:
+      - --modules=policy_drift
+      - --format=json
+      - --output-file=/reports/drift.json

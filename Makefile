@@ -145,6 +145,11 @@ cfn-lint: ## Lint CloudFormation templates (requires cfn-lint)
 		echo "cfn-lint not found in PATH (install via 'pip install cfn-lint')"; \
 	fi
 
+.PHONY: helm-lint
+helm-lint: ## Lint, render and validate the Helm chart (requires helm, kubeconform)
+	@echo "==> Checking Helm chart"
+	@./scripts/helm-check.sh
+
 .PHONY: vet
 vet: check-go-version ## Run go vet static analysis
 	@echo "==> Running go vet"

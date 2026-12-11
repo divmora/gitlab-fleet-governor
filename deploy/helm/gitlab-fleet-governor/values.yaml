@@ -1,0 +1,180 @@
+# Default values for gitlab-fleet-governor.
+# Every key is documented in README.md and validated by values.schema.json.
+
+image:
+  repository: ghcr.io/divmora/gitlab-fleet-governor
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Pin by digest (sha256:...). Takes precedence over tag when set.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Extra labels added to every resource the chart creates.
+commonLabels: {}
+
+serviceAccount:
+  create: true
+  # Defaults to the chart fullname when empty.
+  name: ""
+  # Use for AWS IRSA (S3 policy source) or GCP Workload Identity, e.g.
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/gitlab-fleet-governor
+  #   iam.gke.io/gcp-service-account: governor@PROJECT_ID.iam.gserviceaccount.com
+  annotations: {}
+  # The governor never talks to the Kubernetes API.
+  automountServiceAccountToken: false
+
+# Logging flags passed to every job.
+logLevel: info
+logFormat: json
+
+# Policy configuration. Exactly one source is used, in this order:
+#   1. policy.s3Uri          -> --config=s3://bucket/key (no ConfigMap is created)
+#   2. policy.existingConfigMap -> mount a ConfigMap you manage
+#   3. policy.raw            -> raw YAML string (e.g. --set-file policy.raw=policy.yaml)
+#   4. policy.config         -> YAML object rendered into a ConfigMap
+# See docs/schema.json for the full policy schema.
+policy:
+  s3Uri: ""
+  existingConfigMap: ""
+  existingConfigMapKey: policy.yaml
+  raw: ""
+  config:
+    version: "v1"
+    settings:
+      dry_run: true
+      concurrency: 10
+      gitlab:
+        base_url: "${GITLAB_BASE_URL:-https://gitlab.com/api/v4}"
+        # The token is injected from the Secret via the GITLAB_TOKEN env var.
+        rate_limit_rps: 25.0
+        rate_limit_burst: 50
+        max_retries: 3
+        timeout_seconds: 60
+    targets:
+      group_selector:
+        group_paths_include:
+          - my-organization
+        recursive: true
+      project_selector:
+        archived: false
+    policies:
+      protected_branches:
+        - name: main
+          allowed_to_push:
+            - access_level: 40 # Maintainers
+          allowed_to_merge:
+            - access_level: 30 # Developers and above
+          allow_force_push: false
+          code_owner_approval_required: true
+      push_rules:
+        prevent_secrets: true
+        reject_unsigned_commits: true
+        commit_message_regex: "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\\(.+\\))?: .+"
+        max_file_size: 25
+
+# Credentials. Set existingSecret to use a Secret you manage (External Secrets,
+# Sealed Secrets, Vault, ...). It must hold GITLAB_TOKEN and may hold any of the
+# optional keys below, using the same key names.
+secret:
+  create: true
+  existingSecret: ""
+  annotations: {}
+  # Required: GitLab personal/group access token (scope: api, or read_api for audit only).
+  gitlabToken: ""
+  # Optional: self-managed API URL (default https://gitlab.com/api/v4).
+  gitlabBaseUrl: ""
+  # Optional: commercial licence key (needed to govern more than 25 projects).
+  licenseKey: ""
+  # Optional: SMTP settings for emailing audit reports.
+  smtp:
+    host: ""
+    port: ""
+    username: ""
+    password: ""
+    from: ""
+    to: ""
+    cc: ""
+    bcc: ""
+
+# Audit reports are written to /reports. By default that is an emptyDir, so
+# reports only leave the pod by email. Set existingClaim to keep them on a PVC.
+reports:
+  existingClaim: ""
+
+# Settings shared by every job. Any key can be overridden per job under cronJobs.<name>.
+jobDefaults:
+  timeZone: ""
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  backoffLimit: 2
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: null
+  restartPolicy: OnFailure
+  podAnnotations: {}
+  podLabels: {}
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # Extra environment variables, e.g. FLEET_SERVICE_ACCOUNTS or AWS_REGION.
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+
+# Scheduled jobs. Each key becomes a CronJob named <fullname>-<key>.
+# Add more entries (e.g. a weekly audit with different modules) as needed.
+#   subcommand: the governor subcommand to run (audit, run, ...)
+#   dryRun:     true/false adds --dry-run=<value>; null leaves it to the policy
+#   args:       flags for the subcommand
+#   extraArgs:  appended after args, handy for --set overrides
+cronJobs:
+  audit:
+    enabled: true
+    schedule: "0 1 * * *"
+    subcommand: audit
+    dryRun: null
+    args:
+      - --format=table
+      - --output-file=/reports/fleet-audit.xlsx
+    extraArgs: []
+  enforce:
+    enabled: true
+    schedule: "0 */6 * * *"
+    subcommand: run
+    # Safe default: simulate only. Set to false to apply changes to GitLab.
+    dryRun: true
+    args:
+      - --report-format=json
+    extraArgs: []
+
+# `helm test` runs `validate` against the rendered policy (offline, no GitLab calls).
+tests:
+  enabled: true

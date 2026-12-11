@@ -1,0 +1,60 @@
+{{- if .Values.tests.enabled }}
+{{- $j := .Values.jobDefaults }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "gfg.fullname" . }}-validate-policy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gfg.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  serviceAccountName: {{ include "gfg.serviceAccountName" . }}
+  automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+  restartPolicy: Never
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $j.podSecurityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: validate
+      image: {{ include "gfg.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command:
+        - /usr/local/bin/gitlab-fleet-governor
+        - validate
+        - --config={{ include "gfg.configPath" . }}
+      {{- with $j.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      env:
+        - name: HOME
+          value: /tmp
+        {{- include "gfg.secretEnv" . | nindent 8 }}
+        {{- with $j.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+      volumeMounts:
+        {{- include "gfg.policyVolumeMount" . | nindent 8 }}
+        - name: tmp-dir
+          mountPath: /tmp
+  volumes:
+    {{- include "gfg.policyVolume" . | nindent 4 }}
+    - name: tmp-dir
+      emptyDir: {}
+{{- end }}

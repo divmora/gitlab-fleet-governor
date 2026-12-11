@@ -1,0 +1,129 @@
+{{/* Chart name. */}}
+{{- define "gfg.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* Fully qualified app name, truncated so CronJob names fit in 52 chars. */}}
+{{- define "gfg.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 40 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 40 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 40 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "gfg.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "gfg.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "gfg.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- define "gfg.labels" -}}
+helm.sh/chart: {{ include "gfg.chart" . }}
+{{ include "gfg.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: fleet-governance
+{{- with .Values.commonLabels }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- define "gfg.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (include "gfg.fullname" .) .Values.serviceAccount.name }}
+{{- else }}
+{{- default "default" .Values.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{- define "gfg.image" -}}
+{{- if .Values.image.digest }}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest }}
+{{- else }}
+{{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
+{{- end }}
+{{- end }}
+
+{{/* Name of the Secret holding credentials. */}}
+{{- define "gfg.secretName" -}}
+{{- default (include "gfg.fullname" .) .Values.secret.existingSecret }}
+{{- end }}
+
+{{/* True when the chart renders its own policy ConfigMap. */}}
+{{- define "gfg.createPolicyConfigMap" -}}
+{{- if and (not .Values.policy.s3Uri) (not .Values.policy.existingConfigMap) }}true{{ end }}
+{{- end }}
+
+{{- define "gfg.policyConfigMapName" -}}
+{{- default (printf "%s-policy" (include "gfg.fullname" .)) .Values.policy.existingConfigMap }}
+{{- end }}
+
+{{- define "gfg.policyConfigMapKey" -}}
+{{- if .Values.policy.existingConfigMap }}{{ .Values.policy.existingConfigMapKey }}{{ else }}policy.yaml{{ end }}
+{{- end }}
+
+{{/* Value of the --config flag. */}}
+{{- define "gfg.configPath" -}}
+{{- if .Values.policy.s3Uri }}{{ .Values.policy.s3Uri }}{{ else }}/etc/gitlab-fleet-governor/policy.yaml{{ end }}
+{{- end }}
+
+{{/* Secret keys injected as env vars. GITLAB_TOKEN is required, the rest optional. */}}
+{{- define "gfg.secretEnv" -}}
+{{- $secret := include "gfg.secretName" . }}
+- name: GITLAB_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: GITLAB_TOKEN
+{{- range list "GITLAB_BASE_URL" "DIVMORA_LICENSE_KEY" "SMTP_HOST" "SMTP_PORT" "SMTP_USERNAME" "SMTP_PASSWORD" "SMTP_FROM" "SMTP_TO" "SMTP_CC" "SMTP_BCC" }}
+- name: {{ . }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ . }}
+      optional: true
+{{- end }}
+{{- end }}
+
+{{/* Volumes shared by job and test pods. */}}
+{{- define "gfg.policyVolume" -}}
+{{- if not .Values.policy.s3Uri }}
+- name: config-volume
+  configMap:
+    name: {{ include "gfg.policyConfigMapName" . }}
+    items:
+      - key: {{ include "gfg.policyConfigMapKey" . }}
+        path: policy.yaml
+{{- end }}
+{{- end }}
+
+{{- define "gfg.policyVolumeMount" -}}
+{{- if not .Values.policy.s3Uri }}
+- name: config-volume
+  mountPath: /etc/gitlab-fleet-governor
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{/* Fail early on inconsistent values. */}}
+{{- define "gfg.validate" -}}
+{{- if and (not .Values.secret.create) (not .Values.secret.existingSecret) }}
+{{- fail "secret.create=false requires secret.existingSecret" }}
+{{- end }}
+{{- if and .Values.secret.create (not .Values.secret.existingSecret) (not .Values.secret.gitlabToken) }}
+{{- fail "set secret.gitlabToken, or point secret.existingSecret at a Secret holding GITLAB_TOKEN" }}
+{{- end }}
+{{- if and .Values.policy.s3Uri (not (hasPrefix "s3://" .Values.policy.s3Uri)) }}
+{{- fail "policy.s3Uri must start with s3://" }}
+{{- end }}
+{{- end }}
+
