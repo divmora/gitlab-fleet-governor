@@ -7,6 +7,13 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.25.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.24.1...v0.25.0) (2026-12-11)
+
+
+### Features
+
+* **notify:** add Google Chat notifications ([#153](https://github.com/divmora/gitlab-fleet-governor/issues/153)) ([ce5b271](https://github.com/divmora/gitlab-fleet-governor/commit/ce5b2718dd7bba821b2c504e05dc8d3862d2183e))
+
 ## [0.24.1](https://github.com/divmora/gitlab-fleet-governor/compare/v0.24.0...v0.24.1) (2026-12-11)
 
 
