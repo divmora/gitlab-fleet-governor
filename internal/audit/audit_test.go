@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -768,4 +769,45 @@ func TestUserAccessAuditorInheritedMemberUnknownSource(t *testing.T) {
 	assert.Contains(t, f.Remediation, "parent group membership")
 	assert.Contains(t, f.Remediation, "PUT /groups/:id/members/:user_id")
 	assert.NotContains(t, f.Remediation, "/projects/")
+}
+
+func TestUserAccessAuditorDirectMembersPaged(t *testing.T) {
+	server, client, _ := setupMockGitLab(t)
+
+	server.State().AddGroup(&gogitlab.Group{ID: 920, Name: "big", Path: "big", FullPath: "big"})
+	proj := &gogitlab.Project{
+		ID:                970,
+		Name:              "monorepo",
+		Path:              "monorepo",
+		PathWithNamespace: "big/monorepo",
+		Namespace:         &gogitlab.ProjectNamespace{ID: 920, Kind: "group", FullPath: "big"},
+	}
+	server.State().AddProject(proj)
+	target := &discovery.TargetProject{ID: proj.ID, Name: proj.Name, Path: proj.Path, PathWithNamespace: proj.PathWithNamespace, Raw: proj}
+
+	// More direct members than fit on one page of 100.
+	const direct = 250
+	for i := 1; i <= direct; i++ {
+		server.State().AddProjectMember(proj.ID, &gogitlab.ProjectMember{
+			ID:          int64(1000 + i),
+			Username:    fmt.Sprintf("direct_%03d", i),
+			State:       "active",
+			AccessLevel: gogitlab.DeveloperPermissions,
+		})
+	}
+	server.State().AddGroupMember(920, &gogitlab.GroupMember{ID: 41, Username: "group_dev", State: "active", AccessLevel: gogitlab.DeveloperPermissions})
+
+	findings, err := audit.NewUserAccessAuditor().AuditProject(context.Background(), client, target)
+	require.NoError(t, err)
+	require.Len(t, findings, direct+1)
+	for _, f := range findings {
+		if f.Username == "group_dev" {
+			assert.False(t, f.IsDirect)
+			assert.Equal(t, int64(920), f.SourceGroupID)
+			continue
+		}
+		assert.True(t, f.IsDirect, "%s should be a direct member", f.Username)
+		assert.Zero(t, f.SourceGroupID, f.Username)
+		assert.Contains(t, f.Remediation, "/projects/", f.Username)
+	}
 }

@@ -1457,6 +1457,8 @@ func (s *State) ListProjectMembers(idOrPath any) []*gitlab.ProjectMember {
 	for _, m := range members {
 		res = append(res, cloneProjectMember(m))
 	}
+	// Stable order, so paged requests do not repeat or skip members.
+	sort.Slice(res, func(i, j int) bool { return res[i].ID < res[j].ID })
 	return res
 }
 
@@ -1514,6 +1516,8 @@ func (s *State) ListAllProjectMembers(idOrPath any) []*gitlab.ProjectMember {
 	for _, uid := range order {
 		res = append(res, byUser[uid])
 	}
+	// Stable order, so paged requests do not repeat or skip members.
+	sort.Slice(res, func(i, j int) bool { return res[i].ID < res[j].ID })
 	return res
 }
 
@@ -1545,6 +1549,8 @@ func (s *State) ListGroupMembers(idOrPath any) []*gitlab.GroupMember {
 	for _, m := range members {
 		res = append(res, cloneGroupMember(m))
 	}
+	// Stable order, so paged requests do not repeat or skip members.
+	sort.Slice(res, func(i, j int) bool { return res[i].ID < res[j].ID })
 	return res
 }
 
