@@ -105,25 +105,30 @@ type UserAccessFinding struct {
 // ProtectedBranchFinding captures compliance status for a project branch protection.
 type ProtectedBranchFinding struct {
 	// Instance names the GitLab instance in a multi-instance audit.
-	Instance                  string   `json:"instance,omitempty"`
-	ProjectID                 int64    `json:"project_id"`
-	ProjectName               string   `json:"project_name"`
-	ProjectPath               string   `json:"project_path"`
-	ProjectWebURL             string   `json:"project_web_url"`
-	ProjectStatus             string   `json:"project_status"` // "Active", "Archived", "Inactive (X days)"
-	BranchName                string   `json:"branch_name"`
-	IsDefaultBranch           bool     `json:"is_default_branch"`
-	IsProtected               bool     `json:"is_protected"`
-	AllowForcePush            bool     `json:"allow_force_push"`
-	CodeOwnerApprovalRequired bool     `json:"code_owner_approval_required"`
-	PushAccessLevelsSummary   string   `json:"push_access_levels_summary"`
-	MergeAccessLevelsSummary  string   `json:"merge_access_levels_summary"`
-	DirectUserPushGrants      []string `json:"direct_user_push_grants,omitempty"`
-	DirectGroupPushGrants     []string `json:"direct_group_push_grants,omitempty"`
-	Severity                  Severity `json:"severity"`
-	Violations                []string `json:"violations,omitempty"`
-	Details                   string   `json:"details"`
-	Remediation               string   `json:"remediation"`
+	Instance                  string `json:"instance,omitempty"`
+	ProjectID                 int64  `json:"project_id"`
+	ProjectName               string `json:"project_name"`
+	ProjectPath               string `json:"project_path"`
+	ProjectWebURL             string `json:"project_web_url"`
+	ProjectStatus             string `json:"project_status"` // "Active", "Archived", "Inactive (X days)"
+	BranchName                string `json:"branch_name"`
+	IsDefaultBranch           bool   `json:"is_default_branch"`
+	IsProtected               bool   `json:"is_protected"`
+	AllowForcePush            bool   `json:"allow_force_push"`
+	CodeOwnerApprovalRequired bool   `json:"code_owner_approval_required"`
+	// CodeOwnersFilePresent reports whether the branch (the default branch for
+	// a wildcard rule) has a CODEOWNERS file. It is set only when code owner
+	// approval is off and the check ran; nil means it was not checked or the
+	// lookup failed.
+	CodeOwnersFilePresent    *bool    `json:"codeowners_file_present,omitempty"`
+	PushAccessLevelsSummary  string   `json:"push_access_levels_summary"`
+	MergeAccessLevelsSummary string   `json:"merge_access_levels_summary"`
+	DirectUserPushGrants     []string `json:"direct_user_push_grants,omitempty"`
+	DirectGroupPushGrants    []string `json:"direct_group_push_grants,omitempty"`
+	Severity                 Severity `json:"severity"`
+	Violations               []string `json:"violations,omitempty"`
+	Details                  string   `json:"details"`
+	Remediation              string   `json:"remediation"`
 }
 
 // ProtectedEnvironmentFinding captures compliance status for an environment deployment target.

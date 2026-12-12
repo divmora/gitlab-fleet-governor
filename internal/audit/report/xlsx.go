@@ -822,6 +822,9 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 		codeOwnerStr := "YES (Enforced)"
 		if !f.CodeOwnerApprovalRequired {
 			codeOwnerStr = "NO (Missing)"
+			if noCodeOwnersFile(f) {
+				codeOwnerStr = "NO (No CODEOWNERS file)"
+			}
 		}
 
 		projState := f.ProjectStatus
@@ -878,7 +881,7 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 					_ = g.file.SetCellStyle(sheet, cell, cell, g.passStatusStyle)
 				}
 			case 8: // Code Owner
-				if !f.CodeOwnerApprovalRequired {
+				if !f.CodeOwnerApprovalRequired && !noCodeOwnersFile(f) {
 					_ = g.file.SetCellStyle(sheet, cell, cell, g.highStatusStyle)
 				} else {
 					_ = g.file.SetCellStyle(sheet, cell, cell, g.passStatusStyle)
@@ -1827,4 +1830,10 @@ func membershipTypeLabel(f audit.UserAccessFinding) string {
 		memType = fmt.Sprintf("Inherited (Group: %s)", f.SourceGroupPath)
 	}
 	return memType
+}
+
+// noCodeOwnersFile reports whether the finding's branch is known to have no
+// CODEOWNERS file, so disabled code owner approval has no effect there.
+func noCodeOwnersFile(f audit.ProtectedBranchFinding) bool {
+	return f.CodeOwnersFilePresent != nil && !*f.CodeOwnersFilePresent
 }
