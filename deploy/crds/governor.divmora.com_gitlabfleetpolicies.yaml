@@ -636,8 +636,9 @@ spec:
                     format: date-time
                     type: string
                   failed:
-                    description: Failed is the number of targets whose operations
-                      failed.
+                    description: |-
+                      Failed is the number of targets whose operations failed (run), or the
+                      projects and groups an audit could not fully check (audit).
                     type: integer
                   jobName:
                     description: JobName of the Job that ran.

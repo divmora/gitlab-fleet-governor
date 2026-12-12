@@ -2,7 +2,6 @@ package audit
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -505,7 +504,6 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	var mu sync.Mutex
 	sem := make(chan struct{}, a.concurrency)
 	var wg sync.WaitGroup
-	var auditErrors []error
 
 	for _, proj := range projects {
 		select {
@@ -519,21 +517,22 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, err := a.auditSingleProject(ctx, p)
-			kFindings, kTokens, credErr := a.auditProjectCredentials(ctx, p)
+			uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, modErrs := a.auditSingleProject(ctx, p)
+			kFindings, kTokens, credErrs := a.auditProjectCredentials(ctx, p)
 			var dFindings []PolicyDriftFinding
 			if len(a.driftSections) > 0 {
 				dFindings = a.policyDriftAud.AuditProject(ctx, a.client, p, a.policyCfg, a.driftSections)
 			}
-			err = errors.Join(err, credErr)
-			if err != nil {
-				slog.Warn("Encountered warning or error auditing project", "project", p.PathWithNamespace, "error", err)
-				mu.Lock()
-				auditErrors = append(auditErrors, fmt.Errorf("project %s: %w", p.PathWithNamespace, err))
-				mu.Unlock()
+			modErrs = append(modErrs, credErrs...)
+			for _, me := range modErrs {
+				slog.Warn("Audit module failed on project; its findings are missing from the report",
+					"project", p.PathWithNamespace, "module", me.module, "error", me.err)
 			}
 
 			mu.Lock()
+			for _, me := range modErrs {
+				report.AuditErrors = append(report.AuditErrors, projectAuditError(p, me))
+			}
 			for _, uf := range uFindings {
 				if uf.IsBot {
 					report.BotAccessFindings = append(report.BotAccessFindings, uf)
@@ -584,6 +583,13 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		"critical", report.Summary.CriticalSeverityCount,
 		"high", report.Summary.HighSeverityCount,
 	)
+	if report.IsIncomplete() {
+		slog.Warn("Fleet audit is incomplete: some checks failed and their findings are missing (see audit errors in the report)",
+			"audit_errors", report.Summary.AuditErrorCount,
+			"incomplete_projects", report.Summary.IncompleteProjectsCount,
+			"incomplete_groups", report.Summary.IncompleteGroupsCount,
+		)
+	}
 
 	return report, nil
 }
@@ -595,7 +601,7 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	[]PipelineRetentionFinding,
 	[]RepositoryFileFinding,
 	[]ProtectedTagFinding,
-	error,
+	[]moduleError,
 ) {
 	var uFindings []UserAccessFinding
 	var bFindings []ProtectedBranchFinding
@@ -603,13 +609,13 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	var rFindings []PipelineRetentionFinding
 	var fFindings []RepositoryFileFinding
 	var tFindings []ProtectedTagFinding
-	var errs []error
+	var errs []moduleError
 
 	// User Access Module
 	if a.isModuleActive(string(ModuleUserAccess)) && a.userAccessAuditor != nil {
 		findings, err := a.userAccessAuditor.AuditProject(ctx, a.client, p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("user_access: %w", err))
+			errs = append(errs, moduleError{ModuleUserAccess, err})
 		} else {
 			uFindings = findings
 		}
@@ -619,7 +625,7 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	if a.isModuleActive(string(ModuleProtectedBranches)) && a.protectedBranchAud != nil {
 		findings, err := a.protectedBranchAud.AuditProject(ctx, a.client, p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("protected_branches: %w", err))
+			errs = append(errs, moduleError{ModuleProtectedBranches, err})
 		} else {
 			bFindings = findings
 		}
@@ -629,7 +635,7 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	if a.isModuleActive(string(ModuleProtectedEnvironments)) && a.protectedEnvAud != nil {
 		findings, err := a.protectedEnvAud.AuditProject(ctx, a.client, p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("protected_environments: %w", err))
+			errs = append(errs, moduleError{ModuleProtectedEnvironments, err})
 		} else {
 			eFindings = findings
 		}
@@ -639,7 +645,7 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	if a.isModuleActive(string(ModulePipelineRetention)) && a.pipelineRetentionAud != nil {
 		findings, err := a.pipelineRetentionAud.AuditProject(ctx, a.client, p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("pipeline_retention: %w", err))
+			errs = append(errs, moduleError{ModulePipelineRetention, err})
 		} else {
 			rFindings = findings
 		}
@@ -649,7 +655,7 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	if a.isModuleActive(string(ModuleRepositoryFiles)) && a.repositoryFilesAud != nil && a.policyCfg != nil {
 		findings, err := a.repositoryFilesAud.AuditProject(ctx, a.client, p, a.policyCfg)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("repository_files: %w", err))
+			errs = append(errs, moduleError{ModuleRepositoryFiles, err})
 		} else {
 			fFindings = findings
 		}
@@ -659,45 +665,75 @@ func (a *Auditor) auditSingleProject(ctx context.Context, p *discovery.TargetPro
 	if a.isModuleActive(string(ModuleProtectedTags)) && a.protectedTagAud != nil {
 		findings, err := a.protectedTagAud.AuditProject(ctx, a.client, p)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("protected_tags: %w", err))
+			errs = append(errs, moduleError{ModuleProtectedTags, err})
 		} else {
 			tFindings = findings
 		}
 	}
 
-	var combinedErr error
-	if len(errs) > 0 {
-		combinedErr = errors.Join(errs...)
+	return uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, errs
+}
+
+// moduleError is one audit module that failed on a project or group.
+type moduleError struct {
+	module ModuleName
+	err    error
+}
+
+func projectAuditError(p *discovery.TargetProject, me moduleError) AuditError {
+	ae := AuditError{
+		ResourceType: "project",
+		ResourceID:   p.ID,
+		ResourcePath: p.PathWithNamespace,
+		Module:       string(me.module),
+		Error:        me.err.Error(),
 	}
-	return uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, combinedErr
+	if p.Raw != nil {
+		ae.ResourceWebURL = p.Raw.WebURL
+	}
+	return ae
+}
+
+func groupAuditError(g *discovery.TargetGroup, module ModuleName, err error) AuditError {
+	ae := AuditError{
+		ResourceType: "group",
+		ResourceID:   g.ID,
+		ResourcePath: g.FullPath,
+		Module:       string(module),
+		Error:        err.Error(),
+	}
+	if g.Raw != nil {
+		ae.ResourceWebURL = g.Raw.WebURL
+	}
+	return ae
 }
 
 // auditProjectCredentials runs the deploy key and deploy token modules on
 // one project.
-func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.TargetProject) ([]DeployKeyFinding, []DeployTokenFinding, error) {
+func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.TargetProject) ([]DeployKeyFinding, []DeployTokenFinding, []moduleError) {
 	var keys []DeployKeyFinding
 	var tokens []DeployTokenFinding
-	var errs []error
+	var errs []moduleError
 	if a.isModuleActive(string(ModuleDeployKeys)) && a.deployKeysAud != nil {
 		f, err := a.deployKeysAud.AuditProject(ctx, a.client, p, a.policyCfg)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("deploy_keys: %w", err))
+			errs = append(errs, moduleError{ModuleDeployKeys, err})
 		}
 		keys = f
 	}
 	if a.isModuleActive(string(ModuleDeployTokens)) && a.deployTokensAud != nil {
 		f, err := a.deployTokensAud.AuditProject(ctx, a.client, p, a.policyCfg)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("deploy_tokens: %w", err))
+			errs = append(errs, moduleError{ModuleDeployTokens, err})
 		}
 		tokens = f
 	}
-	return keys, tokens, errors.Join(errs...)
+	return keys, tokens, errs
 }
 
 // auditGroups runs the group-level modules over the discovered groups.
-// Errors on a group are logged and the group is skipped, like project
-// module errors.
+// A module that fails on a group is logged and recorded in the report's
+// audit errors, like project module errors.
 func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGroup, report *AuditReport) error {
 	settings := a.isModuleActive(string(ModuleGroupSettings)) && a.groupSettingsAud != nil
 	tokens := a.isModuleActive(string(ModuleDeployTokens)) && a.deployTokensAud != nil
@@ -713,6 +749,7 @@ func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGro
 			f, err := a.groupSettingsAud.AuditGroup(ctx, a.client, g, a.policyCfg)
 			if err != nil {
 				slog.Warn("Group settings audit failed", "group", g.FullPath, "error", err)
+				report.AuditErrors = append(report.AuditErrors, groupAuditError(g, ModuleGroupSettings, err))
 			} else if f != nil {
 				report.GroupSettingFindings = append(report.GroupSettingFindings, *f)
 			}
@@ -721,6 +758,7 @@ func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGro
 			f, err := a.deployTokensAud.AuditGroup(ctx, a.client, g, a.policyCfg)
 			if err != nil {
 				slog.Warn("Group deploy token audit failed", "group", g.FullPath, "error", err)
+				report.AuditErrors = append(report.AuditErrors, groupAuditError(g, ModuleDeployTokens, err))
 			} else {
 				report.DeployTokenFindings = append(report.DeployTokenFindings, f...)
 			}

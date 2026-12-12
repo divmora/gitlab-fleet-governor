@@ -227,7 +227,8 @@ type RunStatus struct {
 	// Changed is the number of targets with drift (plan) or changed (apply).
 	// +optional
 	Changed int `json:"changed,omitempty"`
-	// Failed is the number of targets whose operations failed.
+	// Failed is the number of targets whose operations failed (run), or the
+	// projects and groups an audit could not fully check (audit).
 	// +optional
 	Failed int `json:"failed,omitempty"`
 	// Violations is the number of audit findings.

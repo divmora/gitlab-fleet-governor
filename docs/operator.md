@@ -97,7 +97,7 @@ Each schedule runs one attempt (`backoffLimit: 0`, `concurrencyPolicy: Forbid`);
 | `conditions[Licensed]` | `Valid`, `GracePeriod`, `CommunityTier`, `Invalid`, `SecretUnavailable`, or `ProjectLimitExceeded` (an enforcing run governed more projects than the license or Community tier allows), or `RunRejected` (the operator verified the license but the last run rejected it, for example a node-locked license that does not match the run pod; the next successful run clears it). |
 | `conditions[Ready]` | The ConfigMap and CronJob are in sync (`Scheduled` or `Suspended`). |
 | `license` | Plan, ID, customer, expiry, days remaining and project limit. |
-| `lastRun` | Job name, `Succeeded`/`Failed`, mode (`plan`, `apply`, `audit`), start and completion time, scanned, changed, failed, violations, and the error message. An audit that finds critical issues exits non-zero but is still `Succeeded`; see `violations`. |
+| `lastRun` | Job name, `Succeeded`/`Failed`, mode (`plan`, `apply`, `audit`), start and completion time, scanned, changed, failed, violations, and the error message. An audit that finds critical issues exits non-zero but is still `Succeeded`; see `violations`. For an audit, `failed` counts the projects and groups where a check failed, so their findings are missing; the run is `Failed` only with `--fail-on-audit-error`. |
 | `projectsGoverned` | Projects in scope on the last run. |
 | `driftCount` | Targets with drift on the last run (in `enforce` without `dryRun`: targets changed; in `audit`: `policy_drift` findings). |
 
