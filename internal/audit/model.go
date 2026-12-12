@@ -82,6 +82,7 @@ type UserAccessFinding struct {
 	Username       string   `json:"username"`
 	Name           string   `json:"name"`
 	Email          string   `json:"email"`
+	UserState      string   `json:"user_state,omitempty"` // GitLab account state: "active", "blocked", "deactivated", ...
 	AccessLevel    int      `json:"access_level"`
 	AccessRoleName string   `json:"access_role_name"`
 	IsDirect       bool     `json:"is_direct"`

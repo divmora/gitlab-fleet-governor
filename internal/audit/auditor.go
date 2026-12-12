@@ -264,6 +264,11 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 			setter.SetClassifier(a.classifier)
 		}
 	}
+	if a.policyCfg != nil {
+		if setter, ok := a.userAccessAuditor.(interface{ SetMembersPolicy(*config.MembersConfig) }); ok {
+			setter.SetMembersPolicy(a.policyCfg.Policies.Members)
+		}
+	}
 
 	if a.protectedBranchAud == nil {
 		a.protectedBranchAud = NewProtectedBranchesAuditor(reg)

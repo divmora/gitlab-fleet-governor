@@ -201,6 +201,7 @@ export interface MemberItem {
 export interface MembersConfig {
   max_access_level?: number;
   enforce_expires_at?: boolean;
+  owners_require_expiry?: boolean;
   max_expiration_days?: number;
   denied_members?: string[];
   allowed_members?: MemberItem[];

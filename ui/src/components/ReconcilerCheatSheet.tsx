@@ -149,10 +149,11 @@ export const ReconcilerCheatSheet: React.FC = () => {
     {
       name: 'members',
       scope: 'Project & Group',
-      desc: 'Least privilege role audit, mandatory expiration dates, denied member cleanup.',
+      desc: 'Least privilege role audit, mandatory expiration dates, denied member cleanup. owners_require_expiry makes the user_access audit flag Owners without an expiry too.',
       yamlSnippet: `members:
   max_access_level: 40
-  enforce_expires_at: true`,
+  enforce_expires_at: true
+  owners_require_expiry: true`,
     },
   ];
 
