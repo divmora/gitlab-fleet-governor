@@ -7,6 +7,24 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.28.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.27.0...v0.28.0) (2026-12-12)
+
+
+### Features
+
+* **audit:** make the xlsx report filterable and less noisy ([#176](https://github.com/divmora/gitlab-fleet-governor/issues/176)) ([f73bc98](https://github.com/divmora/gitlab-fleet-governor/commit/f73bc989ffd04efd5feba1890b44d532541f397a))
+
+
+### Bug Fixes
+
+* **audit:** flag blocked and deactivated members that keep access ([#168](https://github.com/divmora/gitlab-fleet-governor/issues/168)) ([c27473b](https://github.com/divmora/gitlab-fleet-governor/commit/c27473b7460acb2aa6a86f118dc2d42b133a0112)), closes [#161](https://github.com/divmora/gitlab-fleet-governor/issues/161)
+* **audit:** match default branch protection by name or wildcard ([#171](https://github.com/divmora/gitlab-fleet-governor/issues/171)) ([e8595df](https://github.com/divmora/gitlab-fleet-governor/commit/e8595df2c1e6786577eea475302d0fae4d26b9d1)), closes [#164](https://github.com/divmora/gitlab-fleet-governor/issues/164)
+* **audit:** only flag disabled code owner approval when CODEOWNERS exists ([#172](https://github.com/divmora/gitlab-fleet-governor/issues/172)) ([cd83bb7](https://github.com/divmora/gitlab-fleet-governor/commit/cd83bb7c360f2d43b577bf5995c303b2748bd7b4)), closes [#163](https://github.com/divmora/gitlab-fleet-governor/issues/163)
+* **audit:** page through direct project members in user_access ([#173](https://github.com/divmora/gitlab-fleet-governor/issues/173)) ([7bae24a](https://github.com/divmora/gitlab-fleet-governor/commit/7bae24a4c6e0c781417a5d1ca67dab277fbfdd0d)), closes [#165](https://github.com/divmora/gitlab-fleet-governor/issues/165)
+* **audit:** point inherited members at the group that grants access ([#170](https://github.com/divmora/gitlab-fleet-governor/issues/170)) ([67c5ac1](https://github.com/divmora/gitlab-fleet-governor/commit/67c5ac18d1938a246bba9c2f986a0efea1f0e5a0)), closes [#162](https://github.com/divmora/gitlab-fleet-governor/issues/162)
+* **audit:** report checks that fail instead of dropping their findings ([#174](https://github.com/divmora/gitlab-fleet-governor/issues/174)) ([6cd3969](https://github.com/divmora/gitlab-fleet-governor/commit/6cd3969770b6f211ba8184f4ee121e4db332a170)), closes [#160](https://github.com/divmora/gitlab-fleet-governor/issues/160)
+* **audit:** warn when service_accounts emails can't match a non-admin token ([#175](https://github.com/divmora/gitlab-fleet-governor/issues/175)) ([e0507f1](https://github.com/divmora/gitlab-fleet-governor/commit/e0507f1df032384ad15b18e07223ba4f0a1feed1)), closes [#166](https://github.com/divmora/gitlab-fleet-governor/issues/166)
+
 ## [0.27.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.26.0...v0.27.0) (2026-12-11)
 
 
