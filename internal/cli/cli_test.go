@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -454,6 +455,51 @@ targets:
 		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--modules=user_access", "--format=json", "-o", filepath.Join(tempDir, "user_access.json"))
 		require.NoError(t, err)
 	})
+}
+
+// A check that fails leaves the report incomplete: the command warns, and
+// exits non-zero only with --fail-on-audit-error (#160).
+func TestAuditCommandFailOnAuditError(t *testing.T) {
+	ctx := context.Background()
+	tempDir := t.TempDir()
+	server := mockserver.NewMockGitLabServer()
+	defer server.Close()
+
+	server.State().AddProject(&gitlab.Project{
+		ID: 301, Name: "flaky", Path: "flaky", PathWithNamespace: "compliance/flaky", DefaultBranch: "main",
+	})
+	server.Faults().AddRule(mockserver.FaultRule{
+		Method: http.MethodGet, PathPrefix: "/api/v4/projects/301/members", StatusCode: http.StatusForbidden,
+		FailCount: 1000, Message: `{"message":"403 Forbidden"}`,
+	})
+	configFile := filepath.Join(tempDir, "audit_config.yaml")
+	require.NoError(t, os.WriteFile(configFile, []byte(fmt.Sprintf(`
+settings:
+  gitlab:
+    base_url: "%s"
+    token: "mock-token"
+targets:
+  project_selector:
+    namespaces_include: ["compliance"]
+`, server.BaseURL())), 0600))
+
+	jsonOut := filepath.Join(tempDir, "audit.json")
+	_, stderr, err := executeCommand(ctx, "audit", "-c", configFile, "--modules=user_access", "-o", jsonOut)
+	require.NoError(t, err)
+	assert.Contains(t, stderr, "audit is incomplete")
+	data, err := os.ReadFile(jsonOut)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"audit_errors"`)
+	assert.Contains(t, string(data), "compliance/flaky")
+
+	summaryFile := filepath.Join(tempDir, "summary.json")
+	_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--modules=user_access", "--fail-on-audit-error",
+		"--summary-file", summaryFile, "-o", jsonOut)
+	require.ErrorContains(t, err, "audit incomplete: 1 check(s) failed on 1 project(s)")
+	summary, err := os.ReadFile(summaryFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(summary), `"success":false`)
+	assert.Contains(t, string(summary), `"failed":1`)
 }
 
 func TestLicenseCommand(t *testing.T) {

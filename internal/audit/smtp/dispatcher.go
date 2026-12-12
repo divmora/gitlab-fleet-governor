@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/smtp"
 	"strconv"
@@ -421,6 +422,17 @@ Please inspect the attached Excel workbook (%s) for detailed repository findings
 		report.Summary.HighSeverityCount,
 		filename,
 	)
+
+	if report.IsIncomplete() {
+		note := fmt.Sprintf("INCOMPLETE AUDIT: %d check(s) failed on %d project(s) and %d group(s); their findings are missing (see the Audit Errors sheet).",
+			report.Summary.AuditErrorCount, report.Summary.IncompleteProjectsCount, report.Summary.IncompleteGroupsCount)
+		textBody = strings.Replace(textBody, "Total Violations   :", "Incomplete         : "+note+"\nTotal Violations   :", 1)
+		htmlBody = strings.Replace(htmlBody, "    </table>",
+			`      <tr><td style="padding: 8px; border: 1px solid #e1e4e8;">Incomplete (Checks Failed)</td><td style="padding: 8px; border: 1px solid #e1e4e8; text-align: right; font-weight: bold; color: #cb2431;">`+
+				fmt.Sprintf("%d", report.Summary.IncompleteProjectsCount)+`</td></tr>
+    </table>
+    <p style="color: #cb2431; font-size: 13px;"><b>`+html.EscapeString(note)+`</b></p>`, 1)
+	}
 
 	msg := &Message{
 		TextBody: textBody,

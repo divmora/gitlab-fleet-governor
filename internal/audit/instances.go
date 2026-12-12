@@ -51,6 +51,9 @@ func (r *AuditReport) tagInstance(name string) {
 	for i := range r.PolicyDriftNotChecked {
 		r.PolicyDriftNotChecked[i].Instance = name
 	}
+	for i := range r.AuditErrors {
+		r.AuditErrors[i].Instance = name
+	}
 	for i, u := range r.UserDirectory {
 		if u == nil {
 			continue
@@ -103,6 +106,7 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		ia.AuthenticatedUser = r.AuthenticatedUser
 		ia.ProjectsScanned = r.Summary.TotalProjectsScanned
 		ia.Violations = r.Summary.TotalViolations
+		ia.AuditErrors = r.Summary.AuditErrorCount
 		merged.Instances = append(merged.Instances, ia)
 
 		if merged.GovernorVersion == "" {
@@ -139,6 +143,7 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		merged.GroupSettingFindings = append(merged.GroupSettingFindings, r.GroupSettingFindings...)
 		merged.PolicyDriftFindings = append(merged.PolicyDriftFindings, r.PolicyDriftFindings...)
 		merged.PolicyDriftNotChecked = append(merged.PolicyDriftNotChecked, r.PolicyDriftNotChecked...)
+		merged.AuditErrors = append(merged.AuditErrors, r.AuditErrors...)
 		merged.UserDirectory = append(merged.UserDirectory, r.UserDirectory...)
 	}
 

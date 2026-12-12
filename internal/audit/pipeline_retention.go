@@ -41,6 +41,23 @@ func (a *PipelineRetentionAuditor) AuditProject(ctx context.Context, client gl.G
 	}
 	projState, isArchived, isInactive := EvaluateProjectLifecycle(project.Archived, isMarked, lastAct)
 
+	// Projects with CI/CD disabled have no pipelines, and GitLab answers 403
+	// on their pipeline endpoints. Retention does not apply to them (#160).
+	if project.Raw != nil && project.Raw.BuildsAccessLevel == gitlab.DisabledAccessControl {
+		return []PipelineRetentionFinding{{
+			ProjectID:     project.ID,
+			ProjectName:   project.Name,
+			ProjectPath:   project.PathWithNamespace,
+			ProjectWebURL: webURL,
+			ProjectStatus: projState,
+			NotApplicable: true,
+			Severity:      SeverityInfo,
+			ViolationType: "Not Applicable",
+			Details:       "CI/CD is disabled for this project, so pipeline retention does not apply.",
+			Remediation:   "None - enable CI/CD to have pipeline retention audited.",
+		}}, nil
+	}
+
 	// 2. Fetch project pipeline retention setting (ci_delete_pipelines_in_seconds)
 	retentionSec, _, err := client.Projects().GetProjectPipelineRetention(project.ID, gitlab.WithContext(ctx))
 	if err != nil {

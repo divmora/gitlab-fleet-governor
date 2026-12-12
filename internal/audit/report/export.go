@@ -294,6 +294,13 @@ func exportCSV(report *audit.AuditReport, out io.Writer) error {
 			return err
 		}
 	}
+	for _, e := range report.AuditErrors {
+		row := []string{"Audit Error", strconv.FormatInt(e.ResourceID, 10), e.ResourceType, e.ResourcePath, "", e.ResourceWebURL,
+			e.Module, "", "Audit Check", "ERROR", "Check Failed", e.Error, "Findings from this module are missing for this " + e.ResourceType + "; fix the error and re-run the audit."}
+		if err := writeRow(e.Instance, row); err != nil {
+			return err
+		}
+	}
 
 	return nil
 }
@@ -320,6 +327,8 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 	}
 	sb.WriteString(fmt.Sprintf("| Fully Compliant Repositories | %d |\n", report.Summary.CompliantProjectsCount))
 	sb.WriteString(fmt.Sprintf("| Non-Compliant Repositories | %d |\n", report.Summary.NonCompliantProjectsCount))
+	sb.WriteString(fmt.Sprintf("| Incomplete Repositories (checks failed) | %d |\n", report.Summary.IncompleteProjectsCount))
+	sb.WriteString(fmt.Sprintf("| Failed Audit Checks | %d |\n", report.Summary.AuditErrorCount))
 	sb.WriteString(fmt.Sprintf("| Total Audit Violations | **%d** |\n", report.Summary.TotalViolations))
 	sb.WriteString(fmt.Sprintf("| Critical Severity Violations | **%d** |\n", report.Summary.CriticalSeverityCount))
 	sb.WriteString(fmt.Sprintf("| High Severity Violations | **%d** |\n", report.Summary.HighSeverityCount))
@@ -335,6 +344,19 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("| Group Setting Violations | %d |\n", report.Summary.GroupSettingViolations))
 	sb.WriteString(fmt.Sprintf("| Policy Drift Violations | %d |\n", report.Summary.PolicyDriftViolations))
 	sb.WriteString(fmt.Sprintf("| Unique Fleet Users Discovered | %d |\n\n", len(report.UserDirectory)))
+
+	if report.IsIncomplete() {
+		sb.WriteString("## Audit Errors\n\n")
+		sb.WriteString(fmt.Sprintf("> **This audit is incomplete.** %d check(s) failed on %d project(s) and %d group(s). Findings from the failed modules are missing for these resources.\n\n",
+			report.Summary.AuditErrorCount, report.Summary.IncompleteProjectsCount, report.Summary.IncompleteGroupsCount))
+		sb.WriteString("| Resource | Type | Module | Error |\n")
+		sb.WriteString("|---|---|---|---|\n")
+		for _, e := range report.AuditErrors {
+			sb.WriteString(fmt.Sprintf("| [%s](%s) | %s | `%s` | %s |\n",
+				escapeMD(audit.Label(e.Instance, e.ResourcePath)), mdURL(e.ResourceWebURL), e.ResourceType, e.Module, escapeMD(e.Error)))
+		}
+		sb.WriteString("\n")
+	}
 
 	if report.IsMultiInstance() {
 		sb.WriteString("## GitLab Instances\n\n")
@@ -621,6 +643,7 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
 		return ""
 	}() + `
   <div class="stat-card"><div>Fully Compliant</div><div class="stat-val">` + strconv.Itoa(report.Summary.CompliantProjectsCount) + `</div></div>
+  <div class="stat-card"><div>Incomplete (Checks Failed)</div><div class="stat-val ` + dangerClass(report.Summary.IncompleteProjectsCount) + `">` + strconv.Itoa(report.Summary.IncompleteProjectsCount) + `</div></div>
   <div class="stat-card"><div>Total Violations</div><div class="stat-val ` + dangerClass(report.Summary.TotalViolations) + `">` + strconv.Itoa(report.Summary.TotalViolations) + `</div></div>
   <div class="stat-card"><div>Critical Severity</div><div class="stat-val ` + dangerClass(report.Summary.CriticalSeverityCount) + `">` + strconv.Itoa(report.Summary.CriticalSeverityCount) + `</div></div>
   <div class="stat-card"><div>High Severity</div><div class="stat-val ` + dangerClass(report.Summary.HighSeverityCount) + `">` + strconv.Itoa(report.Summary.HighSeverityCount) + `</div></div>
@@ -635,6 +658,21 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
   <div class="stat-card"><div>Policy Drift Violations</div><div class="stat-val ` + dangerClass(report.Summary.PolicyDriftViolations) + `">` + strconv.Itoa(report.Summary.PolicyDriftViolations) + `</div></div>
 </div>
 `)
+
+	if report.IsIncomplete() {
+		sb.WriteString("<h2>Audit Errors</h2>\n<p><b>This audit is incomplete.</b> " + strconv.Itoa(report.Summary.AuditErrorCount) +
+			" check(s) failed. Findings from the failed modules are missing for these resources.</p>\n")
+		sb.WriteString("<table>\n    <tr><th>Resource</th><th>Type</th><th>Module</th><th>Error</th></tr>\n")
+		for _, e := range report.AuditErrors {
+			res := html.EscapeString(audit.Label(e.Instance, e.ResourcePath))
+			if isWebURL(e.ResourceWebURL) {
+				res = `<a href="` + safeHref(e.ResourceWebURL) + `">` + res + `</a>`
+			}
+			sb.WriteString("    <tr><td>" + res + "</td><td>" + html.EscapeString(e.ResourceType) + "</td><td>" + html.EscapeString(e.Module) +
+				"</td><td>" + html.EscapeString(e.Error) + "</td></tr>\n")
+		}
+		sb.WriteString("</table>\n")
+	}
 
 	if report.IsMultiInstance() {
 		sb.WriteString("<h2>GitLab Instances</h2>\n<table>\n    <tr><th>Instance</th><th>API URL</th><th>Audited As</th><th>Projects</th><th>Violations</th><th>Status</th></tr>\n")
@@ -960,6 +998,10 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("Group Settings : Group Setting Violations: %d (%d groups)\n",
 		report.Summary.GroupSettingViolations, report.Summary.TotalGroupsScanned))
 	sb.WriteString(fmt.Sprintf("Policy Drift   : Policy Drift Violations: %d\n", report.Summary.PolicyDriftViolations))
+	if report.IsIncomplete() {
+		sb.WriteString(fmt.Sprintf("INCOMPLETE     : %d check(s) failed on %d project(s) and %d group(s); their findings are missing\n",
+			report.Summary.AuditErrorCount, report.Summary.IncompleteProjectsCount, report.Summary.IncompleteGroupsCount))
+	}
 	if report.LicenseAttestation != nil {
 		att := report.LicenseAttestation
 		sb.WriteString(fmt.Sprintf("Licensing      : %s (Tier: %s) | Status: %s | Licensed To: %s\n", att.LicenseModel, att.Tier, att.Status, att.LicensedTo))
@@ -1170,6 +1212,15 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 	for _, sk := range report.PolicyDriftNotChecked {
 		sb.WriteString(fmt.Sprintf("Policy drift not checked: %s (%s)\n", audit.Label(sk.Instance, sk.Section), sk.Reason))
 	}
+	if report.IsIncomplete() {
+		sb.WriteString("\n[AUDIT ERRORS - FINDINGS MISSING]\n")
+		sb.WriteString(fmt.Sprintf("%-36s %-8s %-24s %s\n", "RESOURCE", "TYPE", "MODULE", "ERROR"))
+		sb.WriteString(strings.Repeat("-", 105) + "\n")
+		for _, e := range report.AuditErrors {
+			sb.WriteString(fmt.Sprintf("%-36s %-8s %-24s %s\n",
+				truncate(audit.Label(e.Instance, e.ResourcePath), 35), e.ResourceType, e.Module, truncate(e.Error, 80)))
+		}
+	}
 
 	_, err := io.WriteString(out, sb.String())
 	return err
@@ -1241,6 +1292,9 @@ func escapeMD(s string) string {
 func instanceStatus(in audit.InstanceAudit) string {
 	if in.Error != "" {
 		return "FAILED: " + in.Error
+	}
+	if in.AuditErrors > 0 {
+		return fmt.Sprintf("INCOMPLETE: %d failed check(s)", in.AuditErrors)
 	}
 	return "OK"
 }

@@ -73,6 +73,21 @@ func TestFromAudit(t *testing.T) {
 	assert.Equal(t, "0.21.0", s.Version)
 }
 
+func TestFromAuditIncomplete(t *testing.T) {
+	rep := &audit.AuditReport{
+		Summary: audit.SummaryMetrics{TotalProjectsScanned: 2, IncompleteProjectsCount: 1, IncompleteGroupsCount: 1, AuditErrorCount: 2},
+		AuditErrors: []audit.AuditError{
+			{ResourceType: "project", ResourcePath: "fleet/app", Module: "user_access", Error: "503 Service Unavailable"},
+			{ResourceType: "group", ResourcePath: "fleet", Module: "group_settings", Error: "403 Forbidden"},
+		},
+	}
+	s := notify.FromAudit(rep, "")
+	assert.Equal(t, 2, s.Failed)
+	assert.Equal(t, 2, s.Counts[config.NotifyWarning])
+	assert.Equal(t, "user_access", s.Items[0].Source)
+	assert.Contains(t, s.Items[0].Message, "findings missing")
+}
+
 func TestForChannel(t *testing.T) {
 	s := notify.FromExecution(runResult(), nil)
 	crit := s.ForChannel("critical")

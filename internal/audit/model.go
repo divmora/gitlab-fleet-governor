@@ -174,6 +174,9 @@ type PipelineRetentionFinding struct {
 	ViolationType          string   `json:"violation_type"`
 	Details                string   `json:"details"`
 	Remediation            string   `json:"remediation"`
+	// NotApplicable is set when CI/CD is disabled on the project, so there
+	// are no pipelines to retain.
+	NotApplicable bool `json:"not_applicable,omitempty"`
 }
 
 // RepositoryFileFinding captures compliance status for a repository file.
@@ -328,6 +331,15 @@ type SummaryMetrics struct {
 	AuditedBy                    string           `json:"audited_by,omitempty"`
 	SeverityBreakdown            map[Severity]int `json:"severity_breakdown"`
 	ModuleViolations             map[string]int   `json:"module_violations"`
+	// IncompleteProjectsCount counts projects where at least one module
+	// failed, so their findings for that module are missing. They are
+	// counted as neither compliant nor non-compliant unless another module
+	// found a violation.
+	IncompleteProjectsCount int `json:"incomplete_projects_count"`
+	// IncompleteGroupsCount counts groups where a group-level module failed.
+	IncompleteGroupsCount int `json:"incomplete_groups_count"`
+	// AuditErrorCount counts the failed module checks in AuditErrors.
+	AuditErrorCount int `json:"audit_error_count"`
 }
 
 // LicenseAttestation captures legal and commercial licensing compliance metadata
@@ -369,8 +381,29 @@ type AuditReport struct {
 	GroupSettingFindings      []GroupSettingFinding         `json:"group_setting_findings,omitempty"`
 	PolicyDriftFindings       []PolicyDriftFinding          `json:"policy_drift_findings,omitempty"`
 	PolicyDriftNotChecked     []PolicyDriftSkip             `json:"policy_drift_not_checked,omitempty"`
+	AuditErrors               []AuditError                  `json:"audit_errors,omitempty"`
 	UserDirectory             []*UserInfo                   `json:"user_directory,omitempty"`
 	Instances                 []InstanceAudit               `json:"instances,omitempty"`
+}
+
+// AuditError records one module that could not finish on a project or
+// group, for example after a timeout, a 5xx that outlasted the retries, or a
+// 403. The report has no findings from that module for the resource, so the
+// audit is incomplete there.
+type AuditError struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance       string `json:"instance,omitempty"`
+	ResourceType   string `json:"resource_type"` // "project" or "group"
+	ResourceID     int64  `json:"resource_id"`
+	ResourcePath   string `json:"resource_path"`
+	ResourceWebURL string `json:"resource_web_url,omitempty"`
+	Module         string `json:"module"`
+	Error          string `json:"error"`
+}
+
+// IsIncomplete reports whether any module failed on a project or group.
+func (r *AuditReport) IsIncomplete() bool {
+	return r != nil && len(r.AuditErrors) > 0
 }
 
 // InstanceAudit summarises one GitLab instance in a multi-instance audit.
@@ -380,6 +413,7 @@ type InstanceAudit struct {
 	AuthenticatedUser *UserInfo `json:"authenticated_user,omitempty"`
 	ProjectsScanned   int       `json:"projects_scanned"`
 	Violations        int       `json:"violations"`
+	AuditErrors       int       `json:"audit_errors,omitempty"`
 	Error             string    `json:"error,omitempty"`
 }
 
@@ -626,8 +660,30 @@ func (r *AuditReport) ComputeSummary() {
 	r.Summary.ModuleViolations[string(ModuleRepositoryFiles)] = r.Summary.RepositoryFileViolations
 	r.Summary.ModuleViolations[string(ModuleProtectedTags)] = r.Summary.ProtectedTagViolations
 
+	// Projects with a failed module are not "fully compliant": part of the
+	// audit is missing for them.
+	incompleteProjects := make(map[string]struct{})
+	incompleteGroups := make(map[string]struct{})
+	for _, e := range r.AuditErrors {
+		key := projectKey(e.Instance, e.ResourceID)
+		if e.ResourceType == "group" {
+			incompleteGroups[key] = struct{}{}
+		} else {
+			incompleteProjects[key] = struct{}{}
+		}
+	}
+	r.Summary.AuditErrorCount = len(r.AuditErrors)
+	r.Summary.IncompleteProjectsCount = len(incompleteProjects)
+	r.Summary.IncompleteGroupsCount = len(incompleteGroups)
+	incompleteOnly := 0
+	for k := range incompleteProjects {
+		if _, ok := nonCompliantProjects[k]; !ok {
+			incompleteOnly++
+		}
+	}
+
 	r.Summary.NonCompliantProjectsCount = len(nonCompliantProjects)
-	compliant := r.Summary.TotalProjectsScanned - r.Summary.NonCompliantProjectsCount
+	compliant := r.Summary.TotalProjectsScanned - r.Summary.NonCompliantProjectsCount - incompleteOnly
 	if compliant < 0 {
 		compliant = 0
 	}
@@ -679,6 +735,17 @@ func (r *AuditReport) InitiatorDescription() string {
 
 // SortFindings orders findings deterministically for report reproducibility.
 func (r *AuditReport) SortFindings() {
+	sort.SliceStable(r.AuditErrors, func(i, j int) bool {
+		a, b := r.AuditErrors[i], r.AuditErrors[j]
+		if a.ResourceType != b.ResourceType {
+			return a.ResourceType > b.ResourceType // projects before groups
+		}
+		if a.ResourcePath != b.ResourcePath {
+			return a.ResourcePath < b.ResourcePath
+		}
+		return a.Module < b.Module
+	})
+
 	sort.Slice(r.UserAccessFindings, func(i, j int) bool {
 		if r.UserAccessFindings[i].ProjectPath != r.UserAccessFindings[j].ProjectPath {
 			return r.UserAccessFindings[i].ProjectPath < r.UserAccessFindings[j].ProjectPath

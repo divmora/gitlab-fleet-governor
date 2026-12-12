@@ -213,6 +213,18 @@ Reports show the findings in a **Policy Drift** sheet (Excel), section 12 (Markd
 > [!IMPORTANT]
 > `policy_drift` runs by default, and drift in a `HIGH` section makes `audit` exit non-zero. An audit that passed before can fail after upgrading if live settings have drifted from the policy. To leave the module out, list the other modules in `--modules`.
 
+#### Checks that fail (incomplete audits)
+A module can fail on a project or group, for example after a timeout, a `5xx` that outlasts the retries, or a `403` because the token can't read a setting. The module's findings for that resource are then missing, so the audit is incomplete there. The other modules still report on the resource.
+
+- **Every failed check is in the report**, with the project or group, the module and the GitLab error:
+  - JSON: `audit_errors`, plus `summary.audit_error_count`, `summary.incomplete_projects_count` and `summary.incomplete_groups_count`.
+  - Excel: an **Audit Errors** sheet next to the Executive Summary (left out when every check finished), and the incomplete count in the Executive Summary.
+  - Markdown and HTML: an **Audit Errors** section at the top. CSV: rows with the category `Audit Error`. Terminal table and email: an `INCOMPLETE` line.
+  - Notifications: one warning per failed check, and `failed` counts the incomplete projects and groups. The operator copies that count into `status.lastRun.failed`.
+- **Compliance counts:** a project with a failed check isn't counted as fully compliant. It's non-compliant only if another module found a violation.
+- **Exit code:** `audit` prints a warning on stderr and keeps its usual exit code. Add `--fail-on-audit-error` (or `GOVERNOR_FAIL_ON_AUDIT_ERROR=true`) to exit non-zero when any check failed, so a CronJob or CI job shows an incomplete run as failed.
+- **Not applicable is not an error:** projects with CI/CD disabled have no pipelines, and GitLab answers `403` on their pipeline endpoints. `pipeline_retention` reports them as `INFO` "Not Applicable" (`not_applicable: true`) without calling those endpoints.
+
 ---
 
 ## Executive Report Generation & Distribution
@@ -231,6 +243,8 @@ When exported to `.xlsx` (default when `-o file.xlsx` is specified), GitLab Flee
 10. **Deploy Tokens**: Project and group tokens with scopes, expiry, and severity findings.
 11. **Group Settings**: Visibility, 2FA enforcement, creation levels, and severity findings per group.
 12. **User Directory**: Fleet-wide directory of discovered user identities, access counts, and account types.
+
+When some checks failed, an **Audit Errors** sheet follows the Executive Summary. See [Checks that fail](#checks-that-fail-incomplete-audits).
 
 ### Multi-Format Exporters
 Reports can be exported to multiple formats via `--format` or file extension detection:

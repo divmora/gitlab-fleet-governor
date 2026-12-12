@@ -51,6 +51,10 @@ type auditFlags struct {
 	SMTPSendAttach bool
 	Notify         notify.Overrides
 	SummaryFile    string
+
+	// FailOnAuditError makes the command exit non-zero when a module
+	// failed on any project or group, so the report is incomplete (#160).
+	FailOnAuditError bool
 }
 
 func newAuditCmd() *cobra.Command {
@@ -115,6 +119,8 @@ terminal tables, with automated SMTP email distribution.`,
 	cmd.Flags().BoolVar(&flags.SMTPSkipVerify, "smtp-skip-tls-verify", false, "Skip TLS certificate verification (insecure/dev only)")
 	cmd.Flags().BoolVar(&flags.SMTPSendAttach, "smtp-send-attachment", true, "Attach Excel (.xlsx) report to the dispatched email")
 	addSummaryFileFlag(cmd, &flags.SummaryFile)
+	cmd.Flags().BoolVar(&flags.FailOnAuditError, "fail-on-audit-error", envBool("GOVERNOR_FAIL_ON_AUDIT_ERROR"),
+		"Exit non-zero when a check failed on any project or group (timeout, 5xx, 403), so the report is incomplete (env: GOVERNOR_FAIL_ON_AUDIT_ERROR)")
 	cmd.Flags().StringVar(&flags.SMTPGreeting, "smtp-greeting", os.Getenv("SMTP_GREETING"), "Greeting line prepended to the email body (env: SMTP_GREETING); defaults to 'Hello Team,' when empty")
 
 	return cmd
@@ -380,6 +386,18 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 		return instanceErr
 	}
 
+	if reportData.IsIncomplete() {
+		fmt.Fprintf(cmd.ErrOrStderr(), "WARNING: audit is incomplete: %d check(s) failed on %d project(s) and %d group(s); their findings are missing from the report (see audit errors)\n",
+			reportData.Summary.AuditErrorCount, reportData.Summary.IncompleteProjectsCount, reportData.Summary.IncompleteGroupsCount)
+		if flags.FailOnAuditError {
+			return auditIncompleteError{
+				checks:   reportData.Summary.AuditErrorCount,
+				projects: reportData.Summary.IncompleteProjectsCount,
+				groups:   reportData.Summary.IncompleteGroupsCount,
+			}
+		}
+	}
+
 	if reportData.Summary.CriticalSeverityCount > 0 || reportData.Summary.HighSeverityCount > 0 {
 		return auditViolationsError{count: reportData.Summary.CriticalSeverityCount + reportData.Summary.HighSeverityCount}
 	}
@@ -460,6 +478,17 @@ func dispatchAuditEmail(
 
 	dispatcher := auditsmtp.NewDispatcher(smtpCfg)
 	return dispatcher.Send(ctx, emailMsg)
+}
+
+// envBool reports whether the environment variable key is set to a true
+// value ("1", "true", "yes"; case-insensitive).
+func envBool(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
 }
 
 // envInt returns the integer value of the environment variable key, or def

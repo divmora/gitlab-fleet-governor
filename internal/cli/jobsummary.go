@@ -21,6 +21,14 @@ func (e auditViolationsError) Error() string {
 	return fmt.Sprintf("audit completed with %d critical/high security violations (see report)", e.count)
 }
 
+// auditIncompleteError is returned with --fail-on-audit-error when some
+// checks failed, so the report is missing their findings (#160).
+type auditIncompleteError struct{ checks, projects, groups int }
+
+func (e auditIncompleteError) Error() string {
+	return fmt.Sprintf("audit incomplete: %d check(s) failed on %d project(s) and %d group(s) (see audit errors in the report)", e.checks, e.projects, e.groups)
+}
+
 func addSummaryFileFlag(cmd *cobra.Command, target *string) {
 	cmd.Flags().StringVar(target, "summary-file", os.Getenv("GOVERNOR_SUMMARY_FILE"),
 		"Write a compact JSON result summary to this path, e.g. /dev/termination-log for the Kubernetes operator (env: GOVERNOR_SUMMARY_FILE)")

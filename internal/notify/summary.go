@@ -237,7 +237,9 @@ func auditSeverity(sev audit.Severity) (string, bool) {
 }
 
 // FromAudit summarises an audit: CRITICAL and HIGH findings are critical,
-// MEDIUM and LOW are warnings, and passing checks are left out.
+// MEDIUM and LOW are warnings, and passing checks are left out. Checks that
+// failed are warnings, and Failed counts the projects and groups they left
+// incomplete.
 func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	s := newSummary("audit", "audit")
 	s.ReportPath = reportPath
@@ -291,6 +293,13 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	}
 	for _, f := range rep.PolicyDriftFindings {
 		add(f.Severity, f.Instance, f.ResourcePath, "policy_drift", f.Section+": "+f.Details)
+	}
+	// A failed check is not a violation, but its findings are missing, so
+	// the audit is incomplete for that resource (#160).
+	s.Failed = rep.Summary.IncompleteProjectsCount + rep.Summary.IncompleteGroupsCount
+	for _, e := range rep.AuditErrors {
+		s.add(Item{Severity: config.NotifyWarning, Target: label(e.Instance, e.ResourcePath), Source: e.Module,
+			Message: "check failed, findings missing: " + e.Error})
 	}
 	s.finish()
 	return s

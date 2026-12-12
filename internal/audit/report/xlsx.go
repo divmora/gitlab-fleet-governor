@@ -57,6 +57,11 @@ func GenerateXLSX(report *audit.AuditReport, w io.Writer) error {
 		return fmt.Errorf("failed to build executive summary sheet: %w", err)
 	}
 
+	// 1a. Audit Errors Sheet (only when some checks failed)
+	if err := gen.buildAuditErrorsSheet(report); err != nil {
+		return fmt.Errorf("failed to build audit errors sheet: %w", err)
+	}
+
 	// 1b. GitLab Instances Sheet (multi-instance audits only)
 	if gen.multi {
 		if err := gen.buildInstancesSheet(report); err != nil {
@@ -334,6 +339,8 @@ func (g *XLSXReportGenerator) buildExecutiveSummarySheet(report *audit.AuditRepo
 		{"Pending Deletion Repositories (Scheduled for Purge)", report.Summary.PendingDeletionProjectsCount},
 		{"Fully Compliant Repositories", report.Summary.CompliantProjectsCount},
 		{"Non-Compliant Repositories (Drift/Risk Detected)", report.Summary.NonCompliantProjectsCount},
+		{"Incomplete Repositories (Checks Failed, Findings Missing)", report.Summary.IncompleteProjectsCount},
+		{"Failed Audit Checks (see Audit Errors sheet)", report.Summary.AuditErrorCount},
 		{"Total Audit Violations Detected", report.Summary.TotalViolations},
 		{"Critical Severity Violations", report.Summary.CriticalSeverityCount},
 		{"High Severity Violations", report.Summary.HighSeverityCount},
@@ -354,6 +361,10 @@ func (g *XLSXReportGenerator) buildExecutiveSummarySheet(report *audit.AuditRepo
 		if m.Label == "Critical Severity Violations" && report.Summary.CriticalSeverityCount > 0 {
 			valStyle = g.highStatusStyle
 		} else if m.Label == "High Severity Violations" && report.Summary.HighSeverityCount > 0 {
+			valStyle = g.highStatusStyle
+		} else if strings.HasPrefix(m.Label, "Incomplete Repositories") && report.Summary.IncompleteProjectsCount > 0 {
+			valStyle = g.highStatusStyle
+		} else if strings.HasPrefix(m.Label, "Failed Audit Checks") && report.Summary.AuditErrorCount > 0 {
 			valStyle = g.highStatusStyle
 		} else if m.Label == "Fully Compliant Repositories" && report.Summary.CompliantProjectsCount > 0 {
 			valStyle = g.passStatusStyle
@@ -1813,6 +1824,23 @@ func (g *XLSXReportGenerator) buildPolicyDriftSheet(report *audit.AuditReport) e
 		})
 	}
 	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation"}, 3, 6, rows)
+}
+
+// buildAuditErrorsSheet lists the module checks that failed on a project or
+// group. Their findings are missing from the other sheets, so the sheet sits
+// next to the Executive Summary. It is left out when every check finished.
+func (g *XLSXReportGenerator) buildAuditErrorsSheet(report *audit.AuditReport) error {
+	if len(report.AuditErrors) == 0 {
+		return nil
+	}
+	rows := make([]xlsxRow, 0, len(report.AuditErrors))
+	for _, e := range report.AuditErrors {
+		rows = append(rows, xlsxRow{
+			values:   []any{e.ResourceType, e.ResourceID, e.ResourcePath, e.ResourceWebURL, e.Module, "ERROR", e.Error},
+			severity: audit.SeverityHigh, url: e.ResourceWebURL, instance: e.Instance,
+		})
+	}
+	return g.buildFindingsSheet("Audit Errors", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Module", "Status", "Error"}, 3, 5, rows)
 }
 
 // membershipTypeLabel describes how a member holds their project role, and
