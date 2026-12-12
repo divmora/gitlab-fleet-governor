@@ -135,9 +135,9 @@ The audit framework executes read-only inspections in parallel across all target
 #### 2. Protected Branch Security Posture (`protected_branches`)
 - **Branch Protection Gaps**: Evaluates default branches and all branch protection rules:
   - **Unprotected Default Branch**: `CRITICAL` finding if the project's default branch has no branch protection configured.
-  - **Force Push Allowed**: `HIGH` finding if branch protection permits force pushes (`allow_force_push: true`).
-  - **Code Owner Review Disabled**: `MEDIUM` finding if `code_owner_approval_required` is `false`.
-  - **Direct User Push Grants**: `MEDIUM` finding if individual users are granted direct push access instead of role-based group tiers.
+  - **Force Push Allowed**: `CRITICAL` finding if branch protection permits force pushes (`allow_force_push: true`).
+  - **Code Owner Review Disabled**: `HIGH` finding if `code_owner_approval_required` is `false` and the branch has a CODEOWNERS file (`CODEOWNERS`, `docs/CODEOWNERS` or `.gitlab/CODEOWNERS`). Without one the setting has no effect, so the finding is `INFO` ("No CODEOWNERS file; code owner approval has no effect") and does not count as a violation. Wildcard rules are checked against the default branch's CODEOWNERS file. The finding's `codeowners_file_present` field records the result. The policy can override this: a `policies.protected_branches` rule matching the branch with `code_owner_approval_required: true` keeps the finding `HIGH` even without a CODEOWNERS file, and `code_owner_approval_required: false` turns the check off for that branch. An exact rule name wins over a wildcard. If the CODEOWNERS lookup fails (for example, the token cannot read the repository), the finding stays `HIGH`.
+  - **Direct User Push Grants**: `HIGH` finding if individual users are granted direct push access instead of role-based group tiers.
 
 #### 3. Protected Environments Deployment Gates (`protected_environments`)
 - **Production Environment Hardening**: Inspects protected environments (matching `*prod*` / `production`):

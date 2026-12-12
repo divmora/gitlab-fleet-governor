@@ -275,6 +275,13 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 	} else if setter, ok := a.protectedBranchAud.(interface{ SetUserRegistry(*UserRegistry) }); ok {
 		setter.SetUserRegistry(reg)
 	}
+	if a.policyCfg != nil {
+		if setter, ok := a.protectedBranchAud.(interface {
+			SetProtectedBranchesPolicy([]config.ProtectedBranchRuleConfig)
+		}); ok {
+			setter.SetProtectedBranchesPolicy(a.policyCfg.Policies.ProtectedBranches)
+		}
+	}
 
 	if a.protectedEnvAud == nil {
 		a.protectedEnvAud = NewProtectedEnvironmentsAuditor(reg)

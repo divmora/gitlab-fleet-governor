@@ -9,6 +9,7 @@ import (
 	gogitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/audit"
+	"github.com/divmora/gitlab-fleet-governor/internal/config"
 )
 
 func TestMatchesBranchPattern(t *testing.T) {
@@ -132,5 +133,107 @@ func TestProtectedBranchesDefaultBranchDetection(t *testing.T) {
 		require.Len(t, findings, 1)
 		assert.Equal(t, "main", findings[0].BranchName)
 		assert.False(t, findings[0].IsProtected)
+	})
+}
+
+func TestProtectedBranchesCodeOwnerCheck(t *testing.T) {
+	maintainerOnly := []*gogitlab.BranchAccessDescription{{AccessLevel: gogitlab.MaintainerPermissions}}
+	protect := func(server interface {
+		ProtectBranch(any, *gogitlab.ProtectedBranch) (*gogitlab.ProtectedBranch, bool)
+	}, id int64, name string, codeOwners bool) {
+		server.ProtectBranch(id, &gogitlab.ProtectedBranch{ID: 1, Name: name, PushAccessLevels: maintainerOnly, MergeAccessLevels: maintainerOnly, CodeOwnerApprovalRequired: codeOwners})
+	}
+	enabled, disabled := true, false
+
+	t.Run("no CODEOWNERS file reports INFO", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "main", false)
+
+		findings, err := audit.NewProtectedBranchesAuditor().AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityInfo, findings[0].Severity)
+		assert.Empty(t, findings[0].Violations)
+		assert.Contains(t, findings[0].Details, "No CODEOWNERS file")
+		require.NotNil(t, findings[0].CodeOwnersFilePresent)
+		assert.False(t, *findings[0].CodeOwnersFilePresent)
+	})
+
+	for _, path := range audit.CodeOwnersPaths {
+		t.Run("CODEOWNERS at "+path+" reports HIGH", func(t *testing.T) {
+			server, client, proj := setupMockGitLab(t)
+			protect(server.State(), proj.ID, "main", false)
+			server.State().SetFile(proj.ID, path, "main", []byte("* @team\n"))
+
+			findings, err := audit.NewProtectedBranchesAuditor().AuditProject(context.Background(), client, proj)
+			require.NoError(t, err)
+			require.Len(t, findings, 1)
+			assert.Equal(t, audit.SeverityHigh, findings[0].Severity)
+			assert.Len(t, findings[0].Violations, 1)
+		})
+	}
+
+	t.Run("CODEOWNERS on another branch does not count", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "main", false)
+		server.State().SetFile(proj.ID, "CODEOWNERS", "develop", []byte("* @team\n"))
+
+		findings, err := audit.NewProtectedBranchesAuditor().AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityInfo, findings[0].Severity)
+	})
+
+	t.Run("wildcard rule checks the default branch", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "ma*", false)
+		server.State().SetFile(proj.ID, "docs/CODEOWNERS", "main", []byte("* @team\n"))
+
+		findings, err := audit.NewProtectedBranchesAuditor().AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityHigh, findings[0].Severity)
+	})
+
+	t.Run("enabled setting is not checked", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "main", true)
+
+		findings, err := audit.NewProtectedBranchesAuditor().AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityPass, findings[0].Severity)
+		assert.Nil(t, findings[0].CodeOwnersFilePresent)
+	})
+
+	t.Run("policy requiring code owner approval reports HIGH without CODEOWNERS", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "main", false)
+
+		a := audit.NewProtectedBranchesAuditor()
+		a.SetProtectedBranchesPolicy([]config.ProtectedBranchRuleConfig{{Name: "*", CodeOwnerApprovalRequired: &enabled}})
+		findings, err := a.AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityHigh, findings[0].Severity)
+		assert.Contains(t, findings[0].Violations[0], "policy requires it")
+		assert.Contains(t, findings[0].Remediation, "add a CODEOWNERS file")
+	})
+
+	t.Run("policy not requiring code owner approval skips the check", func(t *testing.T) {
+		server, client, proj := setupMockGitLab(t)
+		protect(server.State(), proj.ID, "main", false)
+		server.State().SetFile(proj.ID, "CODEOWNERS", "main", []byte("* @team\n"))
+
+		a := audit.NewProtectedBranchesAuditor()
+		a.SetProtectedBranchesPolicy([]config.ProtectedBranchRuleConfig{
+			{Name: "*", CodeOwnerApprovalRequired: &enabled},
+			{Name: "main", CodeOwnerApprovalRequired: &disabled},
+		})
+		findings, err := a.AuditProject(context.Background(), client, proj)
+		require.NoError(t, err)
+		require.Len(t, findings, 1)
+		assert.Equal(t, audit.SeverityPass, findings[0].Severity)
+		assert.Nil(t, findings[0].CodeOwnersFilePresent)
 	})
 }

@@ -8,13 +8,19 @@ import (
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
+	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
 )
 
+// CodeOwnersPaths lists the locations GitLab reads a CODEOWNERS file from, in
+// the order it checks them.
+var CodeOwnersPaths = []string{"CODEOWNERS", "docs/CODEOWNERS", ".gitlab/CODEOWNERS"}
+
 // ProtectedBranchesAuditor audits project branch protection configurations.
 type ProtectedBranchesAuditor struct {
 	registry *UserRegistry
+	rules    []config.ProtectedBranchRuleConfig
 }
 
 // NewProtectedBranchesAuditor instantiates a new protected branches auditor.
@@ -29,6 +35,54 @@ func NewProtectedBranchesAuditor(registry ...*UserRegistry) *ProtectedBranchesAu
 // SetUserRegistry binds a UserRegistry to the auditor.
 func (a *ProtectedBranchesAuditor) SetUserRegistry(r *UserRegistry) {
 	a.registry = r
+}
+
+// SetProtectedBranchesPolicy binds the policy's protected_branches rules. A
+// rule that sets code_owner_approval_required decides whether the code owner
+// check applies to the branches it covers.
+func (a *ProtectedBranchesAuditor) SetProtectedBranchesPolicy(rules []config.ProtectedBranchRuleConfig) {
+	a.rules = rules
+}
+
+// codeOwnerPolicy returns the policy's code_owner_approval_required value for
+// a protected branch rule, or nil when no policy rule sets it. An exact name
+// match wins over a wildcard match.
+func (a *ProtectedBranchesAuditor) codeOwnerPolicy(branch string) *bool {
+	var wildcard *bool
+	for i := range a.rules {
+		r := &a.rules[i]
+		if r.CodeOwnerApprovalRequired == nil {
+			continue
+		}
+		if r.Name == branch {
+			return r.CodeOwnerApprovalRequired
+		}
+		if wildcard == nil && MatchesBranchPattern(r.Name, branch) {
+			wildcard = r.CodeOwnerApprovalRequired
+		}
+	}
+	return wildcard
+}
+
+// hasCodeOwnersFile reports whether ref has a CODEOWNERS file in any location
+// GitLab reads. It returns nil when that cannot be determined, for example
+// when the token cannot read the repository.
+func hasCodeOwnersFile(ctx context.Context, client gl.GitLabClient, projectID int64, ref string) *bool {
+	found := false
+	if ref == "" {
+		return &found
+	}
+	for _, p := range CodeOwnersPaths {
+		_, resp, err := client.RepositoryFiles().GetRawFile(projectID, p, &gitlab.GetRawFileOptions{Ref: new(ref)}, gitlab.WithContext(ctx))
+		if err == nil {
+			found = true
+			return &found
+		}
+		if resp == nil || resp.StatusCode != 404 {
+			return nil
+		}
+	}
+	return &found
 }
 
 // Name returns the module identifier.
@@ -91,6 +145,18 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 	findings := make([]ProtectedBranchFinding, 0)
 	defaultBranchFound := false
 
+	// CODEOWNERS lookups are cached per ref. A wildcard rule is checked
+	// against the default branch, the usual merge request target.
+	codeOwnersByRef := make(map[string]*bool)
+	codeOwnersOn := func(ref string) *bool {
+		if v, ok := codeOwnersByRef[ref]; ok {
+			return v
+		}
+		v := hasCodeOwnersFile(ctx, client, project.ID, ref)
+		codeOwnersByRef[ref] = v
+		return v
+	}
+
 	for _, b := range allBranches {
 		if b == nil {
 			continue
@@ -130,12 +196,37 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 			}
 		}
 
-		// 3. Absent Code Owner Approval Requirements Check
-		if !b.CodeOwnerApprovalRequired {
-			violations = append(violations, "Code Owner approval is disabled (code_owner_approval_required = false)")
-			remediations = append(remediations, "Enable code_owner_approval_required: true")
-			if severity != SeverityCritical {
-				severity = SeverityHigh
+		// 3. Absent Code Owner Approval Requirements Check. The setting only
+		// has an effect when the branch has a CODEOWNERS file, so without one
+		// it is reported as INFO unless the policy requires it.
+		var codeOwnersPresent *bool
+		codeOwnersNote := ""
+		policyRequires := a.codeOwnerPolicy(b.Name)
+		if !b.CodeOwnerApprovalRequired && (policyRequires == nil || *policyRequires) {
+			ref := b.Name
+			if strings.Contains(ref, "*") {
+				ref = project.DefaultBranch
+			}
+			codeOwnersPresent = codeOwnersOn(ref)
+			switch {
+			case policyRequires != nil:
+				violations = append(violations, "Code Owner approval is disabled (code_owner_approval_required = false) but the policy requires it")
+				if codeOwnersPresent != nil && !*codeOwnersPresent {
+					remediations = append(remediations, "Enable code_owner_approval_required: true and add a CODEOWNERS file")
+				} else {
+					remediations = append(remediations, "Enable code_owner_approval_required: true")
+				}
+				if severity != SeverityCritical {
+					severity = SeverityHigh
+				}
+			case codeOwnersPresent != nil && !*codeOwnersPresent:
+				codeOwnersNote = "No CODEOWNERS file; code owner approval has no effect"
+			default:
+				violations = append(violations, "Code Owner approval is disabled (code_owner_approval_required = false)")
+				remediations = append(remediations, "Enable code_owner_approval_required: true")
+				if severity != SeverityCritical {
+					severity = SeverityHigh
+				}
 			}
 		}
 
@@ -155,6 +246,15 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 		if len(violations) > 0 {
 			details = strings.Join(violations, "; ")
 			remediation = strings.Join(remediations, "; ")
+		}
+		if codeOwnersNote != "" {
+			if len(violations) > 0 {
+				details = fmt.Sprintf("%s; %s", details, codeOwnersNote)
+			} else {
+				details = codeOwnersNote
+				severity = SeverityInfo
+				remediation = "Add a CODEOWNERS file (CODEOWNERS, docs/CODEOWNERS or .gitlab/CODEOWNERS), then enable code_owner_approval_required: true"
+			}
 		}
 
 		// De-prioritize archived, inactive, or pending deletion projects
@@ -180,6 +280,7 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 			IsProtected:               true,
 			AllowForcePush:            b.AllowForcePush,
 			CodeOwnerApprovalRequired: b.CodeOwnerApprovalRequired,
+			CodeOwnersFilePresent:     codeOwnersPresent,
 			PushAccessLevelsSummary:   pushSummary,
 			MergeAccessLevelsSummary:  mergeSummary,
 			DirectUserPushGrants:      directUsers,

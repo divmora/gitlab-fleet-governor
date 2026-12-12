@@ -419,6 +419,9 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 			co := "Yes"
 			if !f.CodeOwnerApprovalRequired {
 				co = "**NO**"
+				if noCodeOwnersFile(f) {
+					co = "No (no CODEOWNERS)"
+				}
 			}
 			badge := formatBadge(f.Severity)
 			sb.WriteString(fmt.Sprintf("| [%s](%s) | %s | `%s` | %s | %s | %s | %s | %s | %s |\n",

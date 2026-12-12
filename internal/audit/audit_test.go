@@ -167,7 +167,21 @@ func TestProtectedBranchesAuditor(t *testing.T) {
 	assert.False(t, mainFinding.CodeOwnerApprovalRequired)
 	assert.Equal(t, audit.SeverityCritical, mainFinding.Severity)
 	assert.Contains(t, mainFinding.DirectUserPushGrants, "User ID 99")
-	assert.Len(t, mainFinding.Violations, 4) // force push, direct user, code owner, unrestricted push
+	// force push, direct user, unrestricted push; code owner is only a note
+	// because the branch has no CODEOWNERS file.
+	assert.Len(t, mainFinding.Violations, 3)
+	require.NotNil(t, mainFinding.CodeOwnersFilePresent)
+	assert.False(t, *mainFinding.CodeOwnersFilePresent)
+	assert.Contains(t, mainFinding.Details, "No CODEOWNERS file")
+
+	// With a CODEOWNERS file the code owner check is a violation again.
+	server.State().SetFile(targetProj.ID, ".gitlab/CODEOWNERS", "main", []byte("* @team\n"))
+	findings, err = auditor.AuditProject(context.Background(), client, targetProj)
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Len(t, findings[0].Violations, 4) // force push, direct user, code owner, unrestricted push
+	require.NotNil(t, findings[0].CodeOwnersFilePresent)
+	assert.True(t, *findings[0].CodeOwnersFilePresent)
 }
 
 func TestProtectedEnvironmentsAuditor(t *testing.T) {
