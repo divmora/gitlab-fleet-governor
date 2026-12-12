@@ -21,7 +21,7 @@
         "service_accounts": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Explicit usernames, emails, or user IDs to classify as service accounts / bots"
+          "description": "Explicit usernames, emails, or user IDs to classify as service accounts / bots. Email entries match only with a GitLab administrator token, because GitLab hides member emails from other users; prefer usernames or user IDs"
         },
         "bot_patterns": {
           "type": "array",

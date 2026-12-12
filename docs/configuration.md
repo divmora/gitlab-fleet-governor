@@ -58,6 +58,8 @@ Configurations are resolved in the following priority order:
 | `log_format` | string | `"text"` | Log format: `"text"` (colored human-readable) or `"json"`. |
 | `report_format`| string | `"table"`| Report output format: `"table"`, `"json"`, `"csv"`, `"markdown"`. |
 | `output_file_path` | string | `""` | Optional file path to save the summary report. |
+| `service_accounts` | []string | `[]` | Usernames, user IDs, or emails of accounts to classify as service accounts / bots. Email entries only match with an administrator token (see below). Also `--service-accounts` / `FLEET_SERVICE_ACCOUNTS`. |
+| `bot_patterns` | []string | `[]` | Wildcard or substring patterns matched against usernames, display names, and emails to classify bots. |
 | `gitlab.base_url` | string | `"https://gitlab.com/api/v4"` | GitLab REST API v4 base URL. |
 | `gitlab.token` | string | `""` | Authentication token (`GITLAB_TOKEN` / `PRIVATE_TOKEN`). |
 | `gitlab.token_type` | string | `"private_token"` | Auth token type: `"private_token"`, `"oauth"`, `"job_token"`. |
@@ -69,6 +71,9 @@ Configurations are resolved in the following priority order:
 | `gitlab.retry_max_delay_ms` | int | `30000` | Cap for exponential backoff delay in milliseconds. |
 | `license.key` | string | `""` | Commercial enterprise license key token string. |
 | `license.file` | string | `""` | Path to commercial enterprise license key file. |
+
+> [!WARNING]
+> GitLab returns a member's `email` only to administrators, or for the token owner's own account. With a non-admin token, `service_accounts` email entries never match, so those accounts are counted as humans and get human severity and remediation. List them by username or user ID instead. `validate` warns about email entries, the audit warns at start when the token is not an administrator, and at the end of a run it lists any `service_accounts` entries that matched no user (typos, accounts outside the audited projects, or hidden emails).
 
 > [!TIP]
 > For full details on subscription plans, feature entitlements (Free Community Tier, Pro Plan, Enterprise Plan), and the Community zero-check guarantee, see the **[Subscription Plans & Feature Matrix](plans.md)**.

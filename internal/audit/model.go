@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -836,9 +838,15 @@ func (r *AuditReport) SortFindings() {
 }
 
 // BotClassifier classifies users as bots or service accounts based on explicit list, custom patterns, and GitLab standards.
+// It is safe for concurrent use.
 type BotClassifier struct {
 	explicitAccounts map[string]bool // lowercased usernames, emails, or numeric IDs
+	explicitOrder    []string        // explicit entries in configured order, lowercased and de-duplicated
 	patterns         []string        // wildcard or substring patterns
+
+	usersSeen atomic.Int64 // users classified so far
+	mu        sync.Mutex
+	matched   map[string]bool // explicit entries that matched at least one user
 }
 
 // NewBotClassifier creates a new BotClassifier.
@@ -846,14 +854,68 @@ func NewBotClassifier(serviceAccounts []string, patterns []string) *BotClassifie
 	bc := &BotClassifier{
 		explicitAccounts: make(map[string]bool),
 		patterns:         patterns,
+		matched:          make(map[string]bool),
 	}
 	for _, a := range serviceAccounts {
 		trimmed := strings.ToLower(strings.TrimSpace(a))
-		if trimmed != "" {
+		if trimmed != "" && !bc.explicitAccounts[trimmed] {
 			bc.explicitAccounts[trimmed] = true
+			bc.explicitOrder = append(bc.explicitOrder, trimmed)
 		}
 	}
 	return bc
+}
+
+// IsEmailServiceAccount reports whether a service_accounts entry is an email address.
+// GitLab returns member emails only to administrators (or for the token owner's own
+// account), so such entries cannot match other users under a non-admin token.
+func IsEmailServiceAccount(entry string) bool {
+	return strings.Contains(strings.TrimSpace(entry), "@")
+}
+
+// EmailEntries returns the explicit service account entries that are email addresses.
+func (c *BotClassifier) EmailEntries() []string {
+	if c == nil {
+		return nil
+	}
+	var out []string
+	for _, a := range c.explicitOrder {
+		if IsEmailServiceAccount(a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// UsersSeen returns how many users the classifier has been asked about.
+func (c *BotClassifier) UsersSeen() int64 {
+	if c == nil {
+		return 0
+	}
+	return c.usersSeen.Load()
+}
+
+// UnmatchedEntries returns the explicit service account entries that have not matched any
+// classified user, in configured order.
+func (c *BotClassifier) UnmatchedEntries() []string {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for _, a := range c.explicitOrder {
+		if !c.matched[a] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (c *BotClassifier) markMatched(entry string) {
+	c.mu.Lock()
+	c.matched[entry] = true
+	c.mu.Unlock()
 }
 
 // IsBot checks whether a user is a bot or service account using explicit accounts, custom patterns, and standard GitLab formats.
@@ -863,9 +925,24 @@ func (c *BotClassifier) IsBot(userID int64, username, name, email string) bool {
 	e := strings.ToLower(strings.TrimSpace(email))
 	idStr := fmt.Sprintf("%d", userID)
 
-	// 1. Explicit service accounts match by username, email, or numeric user ID
+	if c != nil {
+		c.usersSeen.Add(1)
+	}
+
+	// 1. Explicit service accounts match by username, email, or numeric user ID.
+	// Every matching key is recorded so that entries that never match can be reported.
 	if c != nil && len(c.explicitAccounts) > 0 {
-		if (u != "" && c.explicitAccounts[u]) || (e != "" && c.explicitAccounts[e]) || (userID > 0 && c.explicitAccounts[idStr]) {
+		explicit := false
+		for _, key := range []string{u, e, idStr} {
+			if key == "" || (key == idStr && userID <= 0) {
+				continue
+			}
+			if c.explicitAccounts[key] {
+				c.markMatched(key)
+				explicit = true
+			}
+		}
+		if explicit {
 			return true
 		}
 	}

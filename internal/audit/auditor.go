@@ -446,6 +446,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 				"username", currentUser.Username,
 				"id", currentUser.ID,
 			)
+			a.warnInvisibleEmailServiceAccounts(currentUser.IsAdmin, currentUser.Email)
 		}
 	}
 
@@ -568,6 +569,8 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	if reg != nil {
 		report.UserDirectory = reg.AllUsers()
 	}
+
+	a.warnUnmatchedServiceAccounts()
 
 	// 4. Finalize report metadata and metrics
 	report.tagInstance(a.instance)
@@ -843,4 +846,45 @@ func (a *Auditor) buildLicenseAttestation(status *license.ValidationStatus, proj
 		ChangeDate:           changeDateStr,
 		AttestationStatement: fmt.Sprintf("Governed under Business Source License 1.1 Free Community Tier (governing %d/%d production projects). Unrestricted for fleets up to %d projects.", projectCount, license.FreeTierMaxProjects, license.FreeTierMaxProjects),
 	}
+}
+
+// warnInvisibleEmailServiceAccounts warns when service_accounts lists email addresses but the
+// token is not an administrator. GitLab returns member emails only to administrators (and for
+// the token owner's own account), so those entries can never match and the accounts would be
+// classified as humans.
+func (a *Auditor) warnInvisibleEmailServiceAccounts(tokenIsAdmin bool, tokenEmail string) {
+	if tokenIsAdmin || a.classifier == nil {
+		return
+	}
+	own := strings.ToLower(strings.TrimSpace(tokenEmail))
+	var invisible []string
+	for _, e := range a.classifier.EmailEntries() {
+		if e != own {
+			invisible = append(invisible, e)
+		}
+	}
+	if len(invisible) == 0 {
+		return
+	}
+	slog.Warn("service_accounts contains email addresses, but the token is not a GitLab administrator, "+
+		"so GitLab does not return member emails and these entries will not match; "+
+		"those accounts will be classified as humans. Use usernames or user IDs instead",
+		"entries", strings.Join(invisible, ","),
+	)
+}
+
+// warnUnmatchedServiceAccounts lists service_accounts entries that matched no user during the
+// run, which catches typos, accounts outside the audited scope, and emails GitLab did not return.
+func (a *Auditor) warnUnmatchedServiceAccounts() {
+	if a.classifier == nil || a.classifier.UsersSeen() == 0 {
+		return
+	}
+	unmatched := a.classifier.UnmatchedEntries()
+	if len(unmatched) == 0 {
+		return
+	}
+	slog.Warn("Some service_accounts entries matched no user in this audit "+
+		"(check for typos, accounts outside the audited projects, or emails the token cannot see)",
+		"entries", strings.Join(unmatched, ","),
+	)
 }

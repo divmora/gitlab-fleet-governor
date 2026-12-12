@@ -101,7 +101,7 @@ terminal tables, with automated SMTP email distribution.`,
 	cmd.Flags().StringVarP(&flags.OutputFile, "output-file", "o", "", "Destination file path for the audit report (e.g. audit.xlsx, report.json)")
 	cmd.Flags().IntVar(&flags.Concurrency, "concurrency", 10, "Number of concurrent worker goroutines for fleet audits")
 	cmd.Flags().DurationVar(&flags.Timeout, "timeout", 0, "Global execution timeout duration (e.g. 15m, 1h; default: no timeout)")
-	cmd.Flags().StringVar(&flags.ServiceAccounts, "service-accounts", os.Getenv("FLEET_SERVICE_ACCOUNTS"), "Comma-separated service account usernames, emails, or user IDs (env: FLEET_SERVICE_ACCOUNTS)")
+	cmd.Flags().StringVar(&flags.ServiceAccounts, "service-accounts", os.Getenv("FLEET_SERVICE_ACCOUNTS"), "Comma-separated service account usernames, user IDs, or emails (emails match only with an admin token) (env: FLEET_SERVICE_ACCOUNTS)")
 	cmd.Flags().StringVar(&flags.BotPatterns, "bot-patterns", os.Getenv("FLEET_BOT_PATTERNS"), "Comma-separated wildcard or substring patterns for bot/service accounts (env: FLEET_BOT_PATTERNS)")
 
 	// SMTP Distribution Flags
