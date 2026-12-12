@@ -130,6 +130,7 @@ The audit framework executes read-only inspections in parallel across all target
   - **Guests** without expiration: `MEDIUM` finding.
   - **Owners** without expiration: `PASS` by default. Set `policies.members.owners_require_expiry: true` to report them as `INDEFINITE_OWNER_ACCESS` (`CRITICAL`).
   - Members with configured expiration: `PASS`.
+- **Where to fix inherited access**: for members who get their role from a group above the project, the auditor finds the group that grants it by walking up from the project's group and checking each group's direct members (one `GET /groups/:id` and `GET /groups/:id/members` per group, cached for the run). The finding names that group in `source_group_id` and `source_group_path` (and in the spreadsheet's Membership Type column), and its remediation points to `PUT /groups/:id/members/:user_id` (or `DELETE` for inactive accounts) on that group. Direct members keep the Project Members API (`/projects/:id/members/:user_id`). If the group cannot be found, for example when access comes from a group the project is shared with or the token cannot list a group's members, the remediation says to change the parent group membership instead.
 
 #### 2. Protected Branch Security Posture (`protected_branches`)
 - **Branch Protection Gaps**: Evaluates default branches and all branch protection rules:

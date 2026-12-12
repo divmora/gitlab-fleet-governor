@@ -72,29 +72,34 @@ type UserInfo struct {
 // UserAccessFinding captures access-level and expiration audit observations for a member.
 type UserAccessFinding struct {
 	// Instance names the GitLab instance in a multi-instance audit.
-	Instance       string   `json:"instance,omitempty"`
-	ProjectID      int64    `json:"project_id"`
-	ProjectName    string   `json:"project_name"`
-	ProjectPath    string   `json:"project_path"`
-	ProjectWebURL  string   `json:"project_web_url"`
-	ProjectStatus  string   `json:"project_status"` // "Active", "Archived", "Inactive (X days)"
-	UserID         int64    `json:"user_id"`
-	Username       string   `json:"username"`
-	Name           string   `json:"name"`
-	Email          string   `json:"email"`
-	UserState      string   `json:"user_state,omitempty"` // GitLab account state: "active", "blocked", "deactivated", ...
-	AccessLevel    int      `json:"access_level"`
-	AccessRoleName string   `json:"access_role_name"`
-	IsDirect       bool     `json:"is_direct"`
-	MembershipType string   `json:"membership_type"` // "Direct (Project)" or "Inherited (Group)"
-	IsBot          bool     `json:"is_bot"`
-	AccountType    string   `json:"account_type"` // "Human" or "Service Account / Bot"
-	ExpiresAt      string   `json:"expires_at,omitempty"`
-	HasExpiration  bool     `json:"has_expiration"`
-	Severity       Severity `json:"severity"`
-	ViolationType  string   `json:"violation_type"`
-	Details        string   `json:"details"`
-	Remediation    string   `json:"remediation"`
+	Instance       string `json:"instance,omitempty"`
+	ProjectID      int64  `json:"project_id"`
+	ProjectName    string `json:"project_name"`
+	ProjectPath    string `json:"project_path"`
+	ProjectWebURL  string `json:"project_web_url"`
+	ProjectStatus  string `json:"project_status"` // "Active", "Archived", "Inactive (X days)"
+	UserID         int64  `json:"user_id"`
+	Username       string `json:"username"`
+	Name           string `json:"name"`
+	Email          string `json:"email"`
+	UserState      string `json:"user_state,omitempty"` // GitLab account state: "active", "blocked", "deactivated", ...
+	AccessLevel    int    `json:"access_level"`
+	AccessRoleName string `json:"access_role_name"`
+	IsDirect       bool   `json:"is_direct"`
+	MembershipType string `json:"membership_type"` // "Direct (Project)" or "Inherited (Group)"
+	// SourceGroupID and SourceGroupPath name the ancestor group whose
+	// membership grants an inherited role. Empty for direct members and when
+	// the group cannot be found (for example, access through a shared group).
+	SourceGroupID   int64    `json:"source_group_id,omitempty"`
+	SourceGroupPath string   `json:"source_group_path,omitempty"`
+	IsBot           bool     `json:"is_bot"`
+	AccountType     string   `json:"account_type"` // "Human" or "Service Account / Bot"
+	ExpiresAt       string   `json:"expires_at,omitempty"`
+	HasExpiration   bool     `json:"has_expiration"`
+	Severity        Severity `json:"severity"`
+	ViolationType   string   `json:"violation_type"`
+	Details         string   `json:"details"`
+	Remediation     string   `json:"remediation"`
 }
 
 // ProtectedBranchFinding captures compliance status for a project branch protection.

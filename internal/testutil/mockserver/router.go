@@ -194,6 +194,11 @@ func (rt *Router) routeProjects(w http.ResponseWriter, r *http.Request, sub stri
 		}
 		rt.handleProjectHooks(w, r, unescapedID, hookIDStr)
 	case "members":
+		if len(parts) > 2 && parts[2] == "all" && r.Method == http.MethodGet {
+			members := rt.state.ListAllProjectMembers(unescapedID)
+			rt.paginate(w, r, len(members), func(i int) any { return members[i] })
+			return
+		}
 		rt.handleProjectMembers(w, r, unescapedID)
 	case "pipelines":
 		rt.handleProjectPipelines(w, r, unescapedID)
