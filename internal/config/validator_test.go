@@ -975,3 +975,19 @@ func TestValidate_BranchMerges(t *testing.T) {
 		assert.Contains(t, err.Error(), "target_branch cannot be identical to source_branch")
 	})
 }
+
+func TestValidateWithWarnings_ServiceAccountEmails(t *testing.T) {
+	cfg := &config.PolicyConfig{
+		Version: "v1",
+		Settings: config.SettingsConfig{
+			ServiceAccounts: []string{"deploy-bot", "ci@example.com", "42"},
+		},
+	}
+
+	warns, err := config.ValidateWithWarnings(cfg)
+	require.NoError(t, err)
+	require.Len(t, warns, 1)
+	assert.Equal(t, "settings.service_accounts[1]", warns[0].Field)
+	assert.Equal(t, "ci@example.com", warns[0].Value)
+	assert.Contains(t, warns[0].Message, "administrator")
+}

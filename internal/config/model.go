@@ -65,6 +65,8 @@ type SettingsConfig struct {
 	OutputFilePath string `yaml:"output_file_path,omitempty" json:"output_file_path,omitempty"`
 
 	// ServiceAccounts lists usernames, custom email addresses, or user IDs to classify as service accounts/bots.
+	// Email entries match only with an administrator token: GitLab returns member emails only to
+	// administrators (and for the token owner's own account). Prefer usernames or user IDs.
 	ServiceAccounts []string `yaml:"service_accounts,omitempty" json:"service_accounts,omitempty"`
 
 	// BotPatterns defines wildcard or substring patterns matching usernames, display names, or emails as bots.

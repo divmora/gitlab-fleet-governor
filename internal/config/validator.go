@@ -64,6 +64,7 @@ func ValidateWithWarnings(cfg *PolicyConfig) ([]ValidationWarning, error) {
 	var warns []ValidationWarning
 
 	validateSettings(&cfg.Settings, "settings", &errs)
+	validateServiceAccounts(&cfg.Settings, "settings", &warns)
 	validateTargets(&cfg.Targets, "targets", &errs)
 	validateInstances(cfg, &errs, &warns)
 	validatePolicies(&cfg.Policies, "policies", &errs, &warns)
@@ -88,6 +89,27 @@ func Validate(cfg *PolicyConfig) error {
 // Validate invokes Validate on the receiver PolicyConfig.
 func (p *PolicyConfig) Validate() error {
 	return Validate(p)
+}
+
+// validateServiceAccounts warns about service_accounts entries given as email addresses.
+// GitLab returns member emails only to administrators (and for the token owner's own
+// account), so with a non-admin token these entries never match and the accounts are
+// classified as humans. Validation is offline, so the token's role is checked at audit start.
+func validateServiceAccounts(s *SettingsConfig, prefix string, warns *[]ValidationWarning) {
+	if s == nil || warns == nil {
+		return
+	}
+	for i, a := range s.ServiceAccounts {
+		entry := strings.TrimSpace(a)
+		if !strings.Contains(entry, "@") {
+			continue
+		}
+		*warns = append(*warns, ValidationWarning{
+			Field:   fmt.Sprintf("%s.service_accounts[%d]", prefix, i),
+			Message: "email entries match only when the token belongs to a GitLab administrator, because GitLab hides member emails from other users; prefer the username or user ID",
+			Value:   entry,
+		})
+	}
 }
 
 func validateSettings(s *SettingsConfig, prefix string, errs *ValidationErrors) {
