@@ -79,9 +79,13 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 		webURL = fmt.Sprintf("%s/%s", strings.TrimSuffix(strings.TrimSuffix(client.BaseURL(), "/api/v4"), "/"), project.PathWithNamespace)
 	}
 
+	// An empty default_branch means the repository has no commits yet. Only then
+	// fall back to the conventional main/master names.
 	defaultBranch := project.DefaultBranch
+	defaultCandidates := []string{defaultBranch}
 	if defaultBranch == "" {
 		defaultBranch = "main"
+		defaultCandidates = []string{"main", "master"}
 	}
 
 	findings := make([]ProtectedBranchFinding, 0)
@@ -92,7 +96,13 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 			continue
 		}
 
-		isDefault := b.Name == defaultBranch || b.Name == "master" || b.Name == "main"
+		isDefault := false
+		for _, candidate := range defaultCandidates {
+			if MatchesBranchPattern(b.Name, candidate) {
+				isDefault = true
+				break
+			}
+		}
 		if isDefault {
 			defaultBranchFound = true
 		}
@@ -246,4 +256,28 @@ func summarizeBranchAccessLevels(ctx context.Context, descs []*gitlab.BranchAcce
 	}
 
 	return strings.Join(parts, ", "), directUsers, directGroups
+}
+
+// MatchesBranchPattern reports whether a protected branch rule name covers
+// branch, using GitLab's wildcard semantics: '*' matches any sequence of
+// characters (including '/'), every other character matches itself, and the
+// match is case-sensitive and anchored at both ends.
+func MatchesBranchPattern(pattern, branch string) bool {
+	if !strings.Contains(pattern, "*") {
+		return pattern == branch
+	}
+	parts := strings.Split(pattern, "*")
+	if !strings.HasPrefix(branch, parts[0]) {
+		return false
+	}
+	rest := branch[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, part := range parts[1 : len(parts)-1] {
+		idx := strings.Index(rest, part)
+		if idx < 0 {
+			return false
+		}
+		rest = rest[idx+len(part):]
+	}
+	return len(rest) >= len(last) && strings.HasSuffix(rest, last)
 }
