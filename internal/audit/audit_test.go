@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"net/http"
 	"testing"
 	"time"
 
@@ -663,4 +664,94 @@ func TestUserAccessAuditorOwnersRequireExpiry(t *testing.T) {
 	assert.Equal(t, "INDEFINITE_OWNER_ACCESS", got["owner_forever"].ViolationType)
 	assert.Equal(t, audit.SeverityCritical, got["owner_forever"].Severity)
 	assert.Equal(t, audit.SeverityPass, got["owner_expiring"].Severity)
+}
+
+func TestUserAccessAuditorInheritedMemberSourceGroup(t *testing.T) {
+	server, client, _ := setupMockGitLab(t)
+
+	server.State().AddGroup(&gogitlab.Group{ID: 900, Name: "acme", Path: "acme", FullPath: "acme"})
+	server.State().AddGroup(&gogitlab.Group{ID: 901, Name: "payments", Path: "payments", FullPath: "acme/payments", ParentID: 900})
+	proj := &gogitlab.Project{
+		ID:                950,
+		Name:              "ledger",
+		Path:              "ledger",
+		PathWithNamespace: "acme/payments/ledger",
+		Namespace:         &gogitlab.ProjectNamespace{ID: 901, Kind: "group", FullPath: "acme/payments"},
+	}
+	server.State().AddProject(proj)
+	target := &discovery.TargetProject{ID: proj.ID, Name: proj.Name, Path: proj.Path, PathWithNamespace: proj.PathWithNamespace, Raw: proj}
+
+	// Maintainer through the top-level group.
+	server.State().AddGroupMember(900, &gogitlab.GroupMember{ID: 21, Username: "top_maint", State: "active", AccessLevel: gogitlab.MaintainerPermissions})
+	// Guest in the top-level group, Developer in the subgroup: the subgroup grants the role.
+	server.State().AddGroupMember(900, &gogitlab.GroupMember{ID: 22, Username: "sub_dev", State: "active", AccessLevel: gogitlab.GuestPermissions})
+	server.State().AddGroupMember(901, &gogitlab.GroupMember{ID: 22, Username: "sub_dev", State: "active", AccessLevel: gogitlab.DeveloperPermissions})
+	// Blocked account in the subgroup.
+	server.State().AddGroupMember(901, &gogitlab.GroupMember{ID: 24, Username: "blocked_sub", State: "blocked", AccessLevel: gogitlab.ReporterPermissions})
+	// Direct project Maintainer.
+	server.State().AddProjectMember(proj.ID, &gogitlab.ProjectMember{ID: 23, Username: "direct_maint", State: "active", AccessLevel: gogitlab.MaintainerPermissions})
+
+	auditor := audit.NewUserAccessAuditor()
+	findings, err := auditor.AuditProject(context.Background(), client, target)
+	require.NoError(t, err)
+	got := make(map[string]audit.UserAccessFinding)
+	for _, f := range findings {
+		got[f.Username] = f
+	}
+	require.Len(t, got, 4)
+
+	top := got["top_maint"]
+	assert.False(t, top.IsDirect)
+	assert.Equal(t, "INDEFINITE_MAINTAINER_ACCESS", top.ViolationType)
+	assert.Equal(t, int64(900), top.SourceGroupID)
+	assert.Equal(t, "acme", top.SourceGroupPath)
+	assert.Contains(t, top.Remediation, "PUT /groups/900/members/21")
+	assert.Contains(t, top.Remediation, "group acme ")
+	assert.NotContains(t, top.Remediation, "/projects/")
+
+	sub := got["sub_dev"]
+	assert.Equal(t, "INDEFINITE_NON_OWNER_ACCESS", sub.ViolationType)
+	assert.Equal(t, int64(901), sub.SourceGroupID)
+	assert.Equal(t, "acme/payments", sub.SourceGroupPath)
+	assert.Contains(t, sub.Remediation, "PUT /groups/901/members/22")
+
+	blocked := got["blocked_sub"]
+	assert.Equal(t, "INACTIVE_ACCOUNT_RETAINS_ACCESS", blocked.ViolationType)
+	assert.Contains(t, blocked.Remediation, "DELETE /groups/901/members/24")
+
+	direct := got["direct_maint"]
+	assert.True(t, direct.IsDirect)
+	assert.Zero(t, direct.SourceGroupID)
+	assert.Empty(t, direct.SourceGroupPath)
+	assert.Contains(t, direct.Remediation, "PUT /projects/:id/members/:user_id")
+}
+
+func TestUserAccessAuditorInheritedMemberUnknownSource(t *testing.T) {
+	server, client, _ := setupMockGitLab(t)
+
+	server.State().AddGroup(&gogitlab.Group{ID: 910, Name: "ops", Path: "ops", FullPath: "ops"})
+	proj := &gogitlab.Project{
+		ID:                960,
+		Name:              "infra",
+		Path:              "infra",
+		PathWithNamespace: "ops/infra",
+		Namespace:         &gogitlab.ProjectNamespace{ID: 910, Kind: "group", FullPath: "ops"},
+	}
+	server.State().AddProject(proj)
+	server.State().AddGroupMember(910, &gogitlab.GroupMember{ID: 31, Username: "ops_maint", State: "active", AccessLevel: gogitlab.MaintainerPermissions})
+	target := &discovery.TargetProject{ID: proj.ID, Name: proj.Name, Path: proj.Path, PathWithNamespace: proj.PathWithNamespace, Raw: proj}
+
+	// The group's member list fails after the project members were read, as
+	// when the token cannot list that group's members.
+	auditor := audit.NewUserAccessAuditor()
+	server.Faults().Inject5xx(http.MethodGet, "/api/v4/groups/910/members", http.StatusForbidden, 100)
+	findings, err := auditor.AuditProject(context.Background(), client, target)
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	f := findings[0]
+	assert.Equal(t, "INDEFINITE_MAINTAINER_ACCESS", f.ViolationType)
+	assert.Zero(t, f.SourceGroupID)
+	assert.Contains(t, f.Remediation, "parent group membership")
+	assert.Contains(t, f.Remediation, "PUT /groups/:id/members/:user_id")
+	assert.NotContains(t, f.Remediation, "/projects/")
 }

@@ -1460,6 +1460,63 @@ func (s *State) ListProjectMembers(idOrPath any) []*gitlab.ProjectMember {
 	return res
 }
 
+// ListAllProjectMembers returns the project's direct members plus the
+// members of the groups above it, as GET /projects/:id/members/all does. The
+// project's group comes from its namespace. A user who is a member at several
+// levels is listed once, with the highest access level.
+func (s *State) ListAllProjectMembers(idOrPath any) []*gitlab.ProjectMember {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	id, ok := s.resolveProjectIDLocked(idOrPath)
+	if !ok {
+		return nil
+	}
+	byUser := make(map[int64]*gitlab.ProjectMember)
+	order := make([]int64, 0)
+	add := func(m *gitlab.ProjectMember) {
+		if cur, seen := byUser[m.ID]; seen {
+			if m.AccessLevel > cur.AccessLevel {
+				byUser[m.ID] = m
+			}
+			return
+		}
+		byUser[m.ID] = m
+		order = append(order, m.ID)
+	}
+	for _, m := range s.projectMembers[id] {
+		add(cloneProjectMember(m))
+	}
+	var groupID int64
+	if p := s.projects[id]; p != nil && p.Namespace != nil && (p.Namespace.Kind == "" || p.Namespace.Kind == "group") {
+		groupID = p.Namespace.ID
+	}
+	for depth := 0; groupID != 0 && depth < 20; depth++ {
+		for _, gm := range s.groupMembers[groupID] {
+			add(&gitlab.ProjectMember{
+				ID:          gm.ID,
+				Username:    gm.Username,
+				Name:        gm.Name,
+				Email:       gm.Email,
+				State:       gm.State,
+				AccessLevel: gm.AccessLevel,
+				ExpiresAt:   gm.ExpiresAt,
+				WebURL:      gm.WebURL,
+			})
+		}
+		g := s.groups[groupID]
+		if g == nil {
+			break
+		}
+		groupID = g.ParentID
+	}
+	res := make([]*gitlab.ProjectMember, 0, len(order))
+	for _, uid := range order {
+		res = append(res, byUser[uid])
+	}
+	return res
+}
+
 func (s *State) AddProjectMember(idOrPath any, m *gitlab.ProjectMember) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

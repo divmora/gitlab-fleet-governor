@@ -528,14 +528,7 @@ func (g *XLSXReportGenerator) buildUserAccessSheet(report *audit.AuditReport) er
 			projState = "Active"
 		}
 
-		memType := f.MembershipType
-		if memType == "" {
-			if f.IsDirect {
-				memType = "Direct (Project)"
-			} else {
-				memType = "Inherited (Group)"
-			}
-		}
+		memType := membershipTypeLabel(f)
 
 		values := []any{
 			f.ProjectID,
@@ -681,14 +674,7 @@ func (g *XLSXReportGenerator) buildBotAccessSheet(report *audit.AuditReport) err
 			projState = "Active"
 		}
 
-		memType := f.MembershipType
-		if memType == "" {
-			if f.IsDirect {
-				memType = "Direct (Project)"
-			} else {
-				memType = "Inherited (Group)"
-			}
-		}
+		memType := membershipTypeLabel(f)
 
 		values := []any{
 			f.ProjectID,
@@ -1824,4 +1810,21 @@ func (g *XLSXReportGenerator) buildPolicyDriftSheet(report *audit.AuditReport) e
 		})
 	}
 	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation"}, 3, 6, rows)
+}
+
+// membershipTypeLabel describes how a member holds their project role, and
+// for inherited members names the group that grants it when known.
+func membershipTypeLabel(f audit.UserAccessFinding) string {
+	memType := f.MembershipType
+	if memType == "" {
+		if f.IsDirect {
+			memType = "Direct (Project)"
+		} else {
+			memType = "Inherited (Group)"
+		}
+	}
+	if !f.IsDirect && f.SourceGroupPath != "" {
+		memType = fmt.Sprintf("Inherited (Group: %s)", f.SourceGroupPath)
+	}
+	return memType
 }
