@@ -123,10 +123,12 @@ gitlab-fleet-governor audit -c governance.yaml -o fleet-audit.xlsx
 The audit framework executes read-only inspections in parallel across all targeted groups and projects, classifying findings into standardized severity levels: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, and `PASS`.
 
 #### 1. User Access Expiration Hygiene (`user_access`)
+- **Inactive Accounts Retaining Access** (`INACTIVE_ACCOUNT_RETAINS_ACCESS`): members whose GitLab account state is `blocked`, `deactivated`, `ldap_blocked` or `banned` but who still hold a project or inherited group role, at any level including Owner. `CRITICAL` for Maintainers and Owners, `HIGH` for lower roles. This check runs before the expiry rules, so an expiry date does not make such a member pass. The account state is reported in the `user_state` field.
 - **Indefinite Expiration Anomaly Detection**: Audits direct project members to ensure access expiration dates (`expires_at`) are strictly enforced.
   - **Maintainers / Admins** without expiration: `CRITICAL` finding.
   - **Developers / Reporters** without expiration: `HIGH` finding.
   - **Guests** without expiration: `MEDIUM` finding.
+  - **Owners** without expiration: `PASS` by default. Set `policies.members.owners_require_expiry: true` to report them as `INDEFINITE_OWNER_ACCESS` (`CRITICAL`).
   - Members with configured expiration: `PASS`.
 
 #### 2. Protected Branch Security Posture (`protected_branches`)

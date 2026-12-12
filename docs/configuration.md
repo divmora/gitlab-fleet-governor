@@ -507,6 +507,7 @@ policies:
   members:
     max_access_level: 40 # Flags owner roles
     enforce_expires_at: true
+    owners_require_expiry: true # user_access audit also flags Owners without an expiry
     max_expiration_days: 90
     denied_members: ["external_contractor_bad"]
     allowed_members:

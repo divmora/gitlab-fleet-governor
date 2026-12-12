@@ -599,3 +599,68 @@ func TestProtectedTagsAuditor(t *testing.T) {
 		assert.Contains(t, findings[1].Details, "Standard release tag patterns")
 	})
 }
+
+func TestUserAccessAuditorInactiveAccounts(t *testing.T) {
+	server, client, targetProj := setupMockGitLab(t)
+
+	exp := gogitlab.ISOTime(time.Now().AddDate(0, 1, 0))
+	members := []*gogitlab.ProjectMember{
+		{ID: 11, Username: "gone_owner", State: "deactivated", AccessLevel: gogitlab.OwnerPermissions},
+		{ID: 12, Username: "blocked_maint", State: "blocked", AccessLevel: gogitlab.MaintainerPermissions},
+		{ID: 13, Username: "ldap_dev_exp", State: "ldap_blocked", AccessLevel: gogitlab.DeveloperPermissions, ExpiresAt: &exp},
+		{ID: 14, Username: "banned_guest", State: "banned", AccessLevel: gogitlab.GuestPermissions},
+		{ID: 15, Username: "active_owner", State: "active", AccessLevel: gogitlab.OwnerPermissions},
+	}
+	for _, m := range members {
+		server.State().AddProjectMember(targetProj.ID, m)
+	}
+
+	findings, err := audit.NewUserAccessAuditor().AuditProject(context.Background(), client, targetProj)
+	require.NoError(t, err)
+	got := make(map[string]audit.UserAccessFinding)
+	for _, f := range findings {
+		got[f.Username] = f
+	}
+
+	for name, want := range map[string]audit.Severity{
+		"gone_owner":    audit.SeverityCritical,
+		"blocked_maint": audit.SeverityCritical,
+		"ldap_dev_exp":  audit.SeverityHigh,
+		"banned_guest":  audit.SeverityHigh,
+	} {
+		f := got[name]
+		assert.Equal(t, "INACTIVE_ACCOUNT_RETAINS_ACCESS", f.ViolationType, name)
+		assert.Equal(t, want, f.Severity, name)
+		assert.NotEmpty(t, f.UserState, name)
+	}
+	assert.Contains(t, got["gone_owner"].Details, "deactivated")
+
+	assert.Equal(t, audit.SeverityPass, got["active_owner"].Severity, "owners need no expiry by default")
+	assert.Equal(t, "active", got["active_owner"].UserState)
+}
+
+func TestUserAccessAuditorOwnersRequireExpiry(t *testing.T) {
+	server, client, targetProj := setupMockGitLab(t)
+
+	exp := gogitlab.ISOTime(time.Now().AddDate(0, 1, 0))
+	server.State().AddProjectMember(targetProj.ID, &gogitlab.ProjectMember{ID: 21, Username: "owner_forever", State: "active", AccessLevel: gogitlab.OwnerPermissions})
+	server.State().AddProjectMember(targetProj.ID, &gogitlab.ProjectMember{ID: 22, Username: "owner_expiring", State: "active", AccessLevel: gogitlab.OwnerPermissions, ExpiresAt: &exp})
+
+	policy := &config.PolicyConfig{Policies: config.PoliciesConfig{Members: &config.MembersConfig{OwnersRequireExpiry: new(true)}}}
+	auditor, err := audit.NewAuditor(client,
+		audit.WithAuditorPolicy(policy),
+		audit.WithAuditorModules([]string{"user_access"}),
+	)
+	require.NoError(t, err)
+	report, err := auditor.Execute(context.Background())
+	require.NoError(t, err)
+
+	got := make(map[string]audit.UserAccessFinding)
+	for _, f := range report.UserAccessFindings {
+		got[f.Username] = f
+	}
+	require.Contains(t, got, "owner_forever")
+	assert.Equal(t, "INDEFINITE_OWNER_ACCESS", got["owner_forever"].ViolationType)
+	assert.Equal(t, audit.SeverityCritical, got["owner_forever"].Severity)
+	assert.Equal(t, audit.SeverityPass, got["owner_expiring"].Severity)
+}

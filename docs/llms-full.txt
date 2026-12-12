@@ -182,6 +182,7 @@ policies:
   members:
     max_access_level: 40
     enforce_expires_at: true
+    owners_require_expiry: true
     max_expiration_days: 90
     denied_members:
       - "compromised-user"

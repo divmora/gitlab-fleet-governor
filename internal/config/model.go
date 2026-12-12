@@ -998,6 +998,10 @@ type MembersConfig struct {
 	// EnforceExpiresAt requires all direct project members to have an expiration date configured.
 	EnforceExpiresAt *bool `yaml:"enforce_expires_at,omitempty" json:"enforce_expires_at,omitempty"`
 
+	// OwnersRequireExpiry makes the user_access audit flag Owners without an
+	// expiration date too. By default only non-owner roles need one.
+	OwnersRequireExpiry *bool `yaml:"owners_require_expiry,omitempty" json:"owners_require_expiry,omitempty"`
+
 	// MaxExpirationDays limits member expiration date to at most N days from today.
 	MaxExpirationDays *int `yaml:"max_expiration_days,omitempty" json:"max_expiration_days,omitempty"`
 
