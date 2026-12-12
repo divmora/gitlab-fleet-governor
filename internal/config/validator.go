@@ -162,6 +162,16 @@ func validateSettings(s *SettingsConfig, prefix string, errs *ValidationErrors) 
 		}
 	}
 
+	for i, p := range s.Audit.ProtectedEnvironments.ExcludePatterns {
+		if strings.TrimSpace(p) == "" {
+			*errs = append(*errs, ValidationError{
+				Field:   fmt.Sprintf("%s.audit.protected_environments.exclude_patterns[%d]", prefix, i),
+				Message: "exclude pattern must not be empty",
+				Value:   p,
+			})
+		}
+	}
+
 	validateGitLabSettings(&s.GitLab, prefix+".gitlab", errs)
 }
 

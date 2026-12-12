@@ -77,18 +77,19 @@ func (a *RepositoryFilesAuditor) AuditProject(ctx context.Context, client gl.Git
 			baseSev := SeverityHigh
 			sev := AdjustSeverityForProject(baseSev, isArchived, isInactive)
 			findings = append(findings, RepositoryFileFinding{
-				ProjectID:     project.ID,
-				ProjectName:   project.Name,
-				ProjectPath:   project.PathWithNamespace,
-				ProjectWebURL: webURL,
-				ProjectStatus: stateStr,
-				FilePath:      cleanPath,
-				TargetBranch:  targetBranch,
-				FileExists:    false,
-				Severity:      sev,
-				ViolationType: "MISSING_FILE",
-				Details:       fmt.Sprintf("Mandatory repository file '%s' is missing on branch '%s'.", cleanPath, targetBranch),
-				Remediation:   fmt.Sprintf("Run 'gitlab-fleet-governor run' to automatically synchronize %s to enterprise policy.", cleanPath),
+				ProjectID:        project.ID,
+				ProjectName:      project.Name,
+				ProjectPath:      project.PathWithNamespace,
+				ProjectWebURL:    webURL,
+				ProjectStatus:    stateStr,
+				FilePath:         cleanPath,
+				TargetBranch:     targetBranch,
+				FileExists:       false,
+				Severity:         sev,
+				OriginalSeverity: SeverityBefore(baseSev, sev),
+				ViolationType:    "MISSING_FILE",
+				Details:          fmt.Sprintf("Mandatory repository file '%s' is missing on branch '%s'.", cleanPath, targetBranch),
+				Remediation:      fmt.Sprintf("Run 'gitlab-fleet-governor run' to automatically synchronize %s to enterprise policy.", cleanPath),
 			})
 			continue
 		}
@@ -106,18 +107,19 @@ func (a *RepositoryFilesAuditor) AuditProject(ctx context.Context, client gl.Git
 				baseSev := SeverityMedium
 				sev := AdjustSeverityForProject(baseSev, isArchived, isInactive)
 				findings = append(findings, RepositoryFileFinding{
-					ProjectID:     project.ID,
-					ProjectName:   project.Name,
-					ProjectPath:   project.PathWithNamespace,
-					ProjectWebURL: webURL,
-					ProjectStatus: stateStr,
-					FilePath:      cleanPath,
-					TargetBranch:  targetBranch,
-					FileExists:    true,
-					Severity:      sev,
-					ViolationType: "MISSING_REQUIRED_STRINGS",
-					Details:       fmt.Sprintf("Repository file '%s' is missing %d required substring(s): %s", cleanPath, len(missing), strings.Join(missing, ", ")),
-					Remediation:   fmt.Sprintf("Update %s to include required enterprise baseline configuration.", cleanPath),
+					ProjectID:        project.ID,
+					ProjectName:      project.Name,
+					ProjectPath:      project.PathWithNamespace,
+					ProjectWebURL:    webURL,
+					ProjectStatus:    stateStr,
+					FilePath:         cleanPath,
+					TargetBranch:     targetBranch,
+					FileExists:       true,
+					Severity:         sev,
+					OriginalSeverity: SeverityBefore(baseSev, sev),
+					ViolationType:    "MISSING_REQUIRED_STRINGS",
+					Details:          fmt.Sprintf("Repository file '%s' is missing %d required substring(s): %s", cleanPath, len(missing), strings.Join(missing, ", ")),
+					Remediation:      fmt.Sprintf("Update %s to include required enterprise baseline configuration.", cleanPath),
 				})
 				continue
 			}
@@ -151,18 +153,19 @@ func (a *RepositoryFilesAuditor) AuditProject(ctx context.Context, client gl.Git
 				baseSev := SeverityMedium
 				sev := AdjustSeverityForProject(baseSev, isArchived, isInactive)
 				findings = append(findings, RepositoryFileFinding{
-					ProjectID:     project.ID,
-					ProjectName:   project.Name,
-					ProjectPath:   project.PathWithNamespace,
-					ProjectWebURL: webURL,
-					ProjectStatus: stateStr,
-					FilePath:      cleanPath,
-					TargetBranch:  targetBranch,
-					FileExists:    true,
-					Severity:      sev,
-					ViolationType: "CONTENT_DRIFT",
-					Details:       fmt.Sprintf("Repository file '%s' has drifted from declarative enterprise policy.", cleanPath),
-					Remediation:   fmt.Sprintf("Run 'gitlab-fleet-governor run' to re-align %s with enterprise policy.", cleanPath),
+					ProjectID:        project.ID,
+					ProjectName:      project.Name,
+					ProjectPath:      project.PathWithNamespace,
+					ProjectWebURL:    webURL,
+					ProjectStatus:    stateStr,
+					FilePath:         cleanPath,
+					TargetBranch:     targetBranch,
+					FileExists:       true,
+					Severity:         sev,
+					OriginalSeverity: SeverityBefore(baseSev, sev),
+					ViolationType:    "CONTENT_DRIFT",
+					Details:          fmt.Sprintf("Repository file '%s' has drifted from declarative enterprise policy.", cleanPath),
+					Remediation:      fmt.Sprintf("Run 'gitlab-fleet-governor run' to re-align %s with enterprise policy.", cleanPath),
 				})
 			}
 		}

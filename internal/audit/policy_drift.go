@@ -136,7 +136,9 @@ func (a *PolicyDriftAuditor) AuditProject(ctx context.Context, client gl.GitLabC
 		plan, err := op.Plan(ctx, client, raw, cfg)
 		if f, ok := driftFinding(base, s, plan, err); ok {
 			if f.Severity != SeverityPass && f.Severity != SeverityInfo {
-				f.Severity = AdjustSeverityForProject(f.Severity, archived, inactive)
+				orig := f.Severity
+				f.Severity = AdjustSeverityForProject(orig, archived, inactive)
+				f.OriginalSeverity = SeverityBefore(orig, f.Severity)
 			}
 			out = append(out, f)
 		}

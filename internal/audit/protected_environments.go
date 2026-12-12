@@ -3,11 +3,13 @@ package audit
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 
+	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/discovery"
 	gl "github.com/divmora/gitlab-fleet-governor/internal/gitlab"
 )
@@ -15,6 +17,7 @@ import (
 // ProtectedEnvironmentsAuditor audits deployment access controls and approvals.
 type ProtectedEnvironmentsAuditor struct {
 	registry *UserRegistry
+	filter   config.AuditEnvironmentsConfig
 }
 
 // NewProtectedEnvironmentsAuditor instantiates a new protected environments auditor.
@@ -29,6 +32,25 @@ func NewProtectedEnvironmentsAuditor(registry ...*UserRegistry) *ProtectedEnviro
 // SetUserRegistry binds a UserRegistry to the auditor.
 func (a *ProtectedEnvironmentsAuditor) SetUserRegistry(r *UserRegistry) {
 	a.registry = r
+}
+
+// SetEnvironmentFilter sets which environments the audit leaves out:
+// stopped ones and those whose name matches an exclude pattern.
+func (a *ProtectedEnvironmentsAuditor) SetEnvironmentFilter(f config.AuditEnvironmentsConfig) {
+	a.filter = f
+}
+
+// excluded reports whether the environment filter leaves out an environment.
+func (a *ProtectedEnvironmentsAuditor) excluded(name string, stopped map[string]bool) bool {
+	if a.filter.ExcludeStopped && stopped[name] {
+		return true
+	}
+	for _, p := range a.filter.ExcludePatterns {
+		if MatchesBranchPattern(p, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Name returns the module identifier.
@@ -67,6 +89,44 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 		page = resp.NextPage
 	}
 
+	// The project's environments: the unprotected ones are reported below,
+	// and their state tells the filter which are stopped.
+	var projectEnvs []*gitlab.Environment
+	listedEnvs := client.Environments() != nil
+	if listedEnvs {
+		pPage := int64(1)
+		for {
+			opts := &gitlab.ListEnvironmentsOptions{
+				ListOptions: gitlab.ListOptions{
+					Page:    pPage,
+					PerPage: 100,
+				},
+			}
+			envs, resp, err := client.Environments().ListEnvironments(project.ID, opts, gitlab.WithContext(ctx))
+			if err != nil {
+				break
+			}
+			projectEnvs = append(projectEnvs, envs...)
+			if resp == nil || resp.NextPage == 0 {
+				break
+			}
+			pPage = resp.NextPage
+		}
+	}
+	stopped := make(map[string]bool)
+	for _, e := range projectEnvs {
+		if e != nil && e.State == "stopped" {
+			stopped[e.Name] = true
+		}
+	}
+	excludedCount := 0
+	defer func() {
+		if excludedCount > 0 {
+			slog.Debug("Environments left out of the protected_environments audit by settings.audit.protected_environments",
+				"project", project.PathWithNamespace, "excluded", excludedCount)
+		}
+	}()
+
 	webURL := ""
 	if project.Raw != nil {
 		webURL = project.Raw.WebURL
@@ -79,6 +139,10 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 
 	for _, env := range allEnvs {
 		if env == nil {
+			continue
+		}
+		if a.excluded(env.Name, stopped) {
+			excludedCount++
 			continue
 		}
 
@@ -129,6 +193,7 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 		}
 
 		// De-prioritize archived, inactive, or pending deletion projects
+		baseSeverity := severity
 		severity = AdjustSeverityForProject(severity, isArchived, isInactive)
 		if isMarked {
 			details = fmt.Sprintf("[PENDING DELETION] %s", details)
@@ -153,6 +218,7 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 			DirectUserDeployGrants:    directUsers,
 			DirectGroupDeployGrants:   directGroups,
 			Severity:                  severity,
+			OriginalSeverity:          SeverityBefore(baseSeverity, severity),
 			Violations:                violations,
 			Details:                   details,
 			Remediation:               remediation,
@@ -160,27 +226,7 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 	}
 
 	// 2. Discover project environments that have zero protection configured
-	if client.Environments() != nil {
-		var projectEnvs []*gitlab.Environment
-		pPage := int64(1)
-		for {
-			opts := &gitlab.ListEnvironmentsOptions{
-				ListOptions: gitlab.ListOptions{
-					Page:    pPage,
-					PerPage: 100,
-				},
-			}
-			envs, resp, err := client.Environments().ListEnvironments(project.ID, opts, gitlab.WithContext(ctx))
-			if err != nil {
-				break
-			}
-			projectEnvs = append(projectEnvs, envs...)
-			if resp == nil || resp.NextPage == 0 {
-				break
-			}
-			pPage = resp.NextPage
-		}
-
+	if listedEnvs {
 		protectedMap := make(map[string]bool)
 		for _, pe := range allEnvs {
 			if pe != nil && pe.Name != "" {
@@ -190,6 +236,10 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 
 		for _, penv := range projectEnvs {
 			if penv == nil || penv.Name == "" || protectedMap[penv.Name] {
+				continue
+			}
+			if a.excluded(penv.Name, stopped) {
+				excludedCount++
 				continue
 			}
 
@@ -205,6 +255,7 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 				sev = SeverityCritical
 				violation = fmt.Sprintf("Production environment '%s' is completely unprotected (zero deployment gates or approvals)", penv.Name)
 			}
+			baseSev := sev
 			sev = AdjustSeverityForProject(sev, isArchived, isInactive)
 
 			findings = append(findings, ProtectedEnvironmentFinding{
@@ -218,6 +269,7 @@ func (a *ProtectedEnvironmentsAuditor) AuditProject(ctx context.Context, client 
 				RequiredApprovalCount:     0,
 				DeployAccessLevelsSummary: "Unprotected",
 				Severity:                  sev,
+				OriginalSeverity:          SeverityBefore(baseSev, sev),
 				Violations:                []string{violation},
 				Details:                   violation,
 				Remediation:               remediation,

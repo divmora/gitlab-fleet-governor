@@ -99,9 +99,12 @@ type UserAccessFinding struct {
 	ExpiresAt       string   `json:"expires_at,omitempty"`
 	HasExpiration   bool     `json:"has_expiration"`
 	Severity        Severity `json:"severity"`
-	ViolationType   string   `json:"violation_type"`
-	Details         string   `json:"details"`
-	Remediation     string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	ViolationType    string   `json:"violation_type"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // ProtectedBranchFinding captures compliance status for a project branch protection.
@@ -128,9 +131,12 @@ type ProtectedBranchFinding struct {
 	DirectUserPushGrants     []string `json:"direct_user_push_grants,omitempty"`
 	DirectGroupPushGrants    []string `json:"direct_group_push_grants,omitempty"`
 	Severity                 Severity `json:"severity"`
-	Violations               []string `json:"violations,omitempty"`
-	Details                  string   `json:"details"`
-	Remediation              string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // ProtectedEnvironmentFinding captures compliance status for an environment deployment target.
@@ -149,9 +155,12 @@ type ProtectedEnvironmentFinding struct {
 	DirectUserDeployGrants    []string `json:"direct_user_deploy_grants,omitempty"`
 	DirectGroupDeployGrants   []string `json:"direct_group_deploy_grants,omitempty"`
 	Severity                  Severity `json:"severity"`
-	Violations                []string `json:"violations,omitempty"`
-	Details                   string   `json:"details"`
-	Remediation               string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // PipelineRetentionFinding captures pipeline retention configurations and stale unpruned pipeline audit observations.
@@ -173,9 +182,12 @@ type PipelineRetentionFinding struct {
 	OldestPipelineAgeDays  int      `json:"oldest_pipeline_age_days,omitempty"`
 	StalePipelinesCount    int      `json:"stale_pipelines_count"`
 	Severity               Severity `json:"severity"`
-	ViolationType          string   `json:"violation_type"`
-	Details                string   `json:"details"`
-	Remediation            string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	ViolationType    string   `json:"violation_type"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 	// NotApplicable is set when CI/CD is disabled on the project, so there
 	// are no pipelines to retain.
 	NotApplicable bool `json:"not_applicable,omitempty"`
@@ -194,9 +206,12 @@ type RepositoryFileFinding struct {
 	TargetBranch  string   `json:"target_branch"`
 	FileExists    bool     `json:"file_exists"`
 	Severity      Severity `json:"severity"`
-	ViolationType string   `json:"violation_type"` // "MISSING_FILE", "CONTENT_DRIFT", "MISSING_REQUIRED_STRINGS"
-	Details       string   `json:"details"`
-	Remediation   string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	ViolationType    string   `json:"violation_type"` // "MISSING_FILE", "CONTENT_DRIFT", "MISSING_REQUIRED_STRINGS"
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // ProtectedTagFinding captures compliance status for tag protections on releases and versions.
@@ -214,9 +229,12 @@ type ProtectedTagFinding struct {
 	DirectUserCreateGrants    []string `json:"direct_user_create_grants,omitempty"`
 	DirectGroupCreateGrants   []string `json:"direct_group_create_grants,omitempty"`
 	Severity                  Severity `json:"severity"`
-	Violations                []string `json:"violations,omitempty"`
-	Details                   string   `json:"details"`
-	Remediation               string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // DeployKeyFinding captures the audit of one deploy key enabled on a project.
@@ -235,9 +253,12 @@ type DeployKeyFinding struct {
 	AgeDays       int      `json:"age_days"`
 	ExpiresAt     string   `json:"expires_at,omitempty"`
 	Severity      Severity `json:"severity"`
-	Violations    []string `json:"violations,omitempty"`
-	Details       string   `json:"details"`
-	Remediation   string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // DeployTokenFinding captures the audit of one project or group deploy token.
@@ -255,9 +276,12 @@ type DeployTokenFinding struct {
 	ExpiresAt     string   `json:"expires_at,omitempty"`
 	Expired       bool     `json:"expired"`
 	Severity      Severity `json:"severity"`
-	Violations    []string `json:"violations,omitempty"`
-	Details       string   `json:"details"`
-	Remediation   string   `json:"remediation"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
 }
 
 // GroupSettingFinding captures the security audit of one group's settings.
@@ -290,9 +314,12 @@ type PolicyDriftFinding struct {
 	ProjectStatus  string   `json:"project_status,omitempty"`
 	Section        string   `json:"section"`
 	Severity       Severity `json:"severity"`
-	Changes        []string `json:"changes,omitempty"`
-	Details        string   `json:"details"`
-	Remediation    string   `json:"remediation,omitempty"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Changes          []string `json:"changes,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation,omitempty"`
 }
 
 // PolicyDriftSkip records a configured policy section that policy_drift
@@ -1034,6 +1061,35 @@ func EvaluateProjectLifecycle(archived bool, markedForDeletion bool, lastActivit
 		}
 	}
 	return "Active", false, false
+}
+
+// SeverityBefore returns base when the lifecycle adjustment changed it to
+// adjusted, for a finding's OriginalSeverity, and "" otherwise.
+func SeverityBefore(base, adjusted Severity) Severity {
+	if base == adjusted {
+		return ""
+	}
+	return base
+}
+
+// SeverityAdjustmentReason explains why a finding's severity was lowered
+// from original, given the project state ("Archived", "Pending Deletion",
+// "Inactive (200d)"). It returns "" when original is empty.
+func SeverityAdjustmentReason(original Severity, projectStatus string) string {
+	if original == "" {
+		return ""
+	}
+	why := "the project is archived, pending deletion or inactive"
+	switch {
+	case projectStatus == "Pending Deletion":
+		why = "the project is pending deletion"
+	case projectStatus == "Archived":
+		why = "the project is archived"
+	case strings.HasPrefix(projectStatus, "Inactive"):
+		why = fmt.Sprintf("the project is inactive (%s)", strings.TrimSuffix(strings.TrimPrefix(projectStatus, "Inactive ("), ")"))
+		why = strings.Replace(why, "inactive (", "inactive (no activity for ", 1)
+	}
+	return fmt.Sprintf("Lowered from %s because %s", original, why)
 }
 
 // AdjustSeverityForProject de-prioritizes audit severity for archived or inactive repositories.

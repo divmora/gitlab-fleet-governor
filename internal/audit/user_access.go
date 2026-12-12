@@ -304,6 +304,7 @@ func (a *UserAccessAuditor) AuditProject(ctx context.Context, client gl.GitLabCl
 		if flagged {
 			// De-prioritize archived, inactive, or pending deletion projects
 			finding.Severity = AdjustSeverityForProject(baseSev, isArchived, isInactive)
+			finding.OriginalSeverity = SeverityBefore(baseSev, finding.Severity)
 			if isMarked {
 				finding.Details = fmt.Sprintf("[PENDING DELETION] %s", finding.Details)
 				finding.Remediation = "Repository is scheduled for deletion; verify impending purge or confirm access revocation"

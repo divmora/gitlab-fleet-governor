@@ -35,6 +35,13 @@ spec:
     - jsonPath: .status.lastRun.result
       name: Last Run
       type: string
+    - jsonPath: .status.failedRuns
+      name: Failed Runs
+      type: integer
+    - jsonPath: .status.lastFailure.completionTime
+      name: Last Failure
+      priority: 1
+      type: date
     - jsonPath: .status.projectsGoverned
       name: Projects
       type: integer
@@ -625,6 +632,53 @@ spec:
                   DriftCount is the number of targets with drift on the last run (in
                   enforce mode without dryRun: the number of targets changed).
                 type: integer
+              failedRuns:
+                description: FailedRuns counts the failed runs the controller has
+                  recorded.
+                type: integer
+              lastFailure:
+                description: |-
+                  LastFailure is the most recent finished run that failed. It stays
+                  after later runs succeed, so a failure between two successful runs is
+                  still visible.
+                properties:
+                  changed:
+                    description: Changed is the number of targets with drift (plan)
+                      or changed (apply).
+                    type: integer
+                  completionTime:
+                    format: date-time
+                    type: string
+                  failed:
+                    description: |-
+                      Failed is the number of targets whose operations failed (run), or the
+                      projects and groups an audit could not fully check (audit).
+                    type: integer
+                  jobName:
+                    description: JobName of the Job that ran.
+                    type: string
+                  message:
+                    description: Message is the error, if the run failed.
+                    type: string
+                  mode:
+                    description: 'Mode the run used: plan, apply or audit.'
+                    type: string
+                  result:
+                    description: Result is Succeeded or Failed.
+                    type: string
+                  scanned:
+                    description: Scanned is the number of groups and projects inspected.
+                    type: integer
+                  startTime:
+                    format: date-time
+                    type: string
+                  violations:
+                    description: Violations is the number of audit findings.
+                    type: integer
+                required:
+                - jobName
+                - result
+                type: object
               lastRun:
                 description: LastRun is the outcome of the most recent finished run.
                 properties:

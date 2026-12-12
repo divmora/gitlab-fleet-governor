@@ -258,6 +258,7 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 		}
 
 		// De-prioritize archived, inactive, or pending deletion projects
+		baseSeverity := severity
 		severity = AdjustSeverityForProject(severity, isArchived, isInactive)
 		if isMarked {
 			details = fmt.Sprintf("[PENDING DELETION] %s", details)
@@ -286,6 +287,7 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 			DirectUserPushGrants:      directUsers,
 			DirectGroupPushGrants:     directGroups,
 			Severity:                  severity,
+			OriginalSeverity:          SeverityBefore(baseSeverity, severity),
 			Violations:                violations,
 			Details:                   details,
 			Remediation:               remediation,
@@ -308,18 +310,19 @@ func (a *ProtectedBranchesAuditor) AuditProject(ctx context.Context, client gl.G
 		}
 
 		findings = append(findings, ProtectedBranchFinding{
-			ProjectID:       project.ID,
-			ProjectName:     project.Name,
-			ProjectPath:     project.PathWithNamespace,
-			ProjectWebURL:   webURL,
-			ProjectStatus:   projState,
-			BranchName:      defaultBranch,
-			IsDefaultBranch: true,
-			IsProtected:     false,
-			Severity:        defSev,
-			Violations:      []string{"Default branch is completely unprotected"},
-			Details:         details,
-			Remediation:     remediation,
+			ProjectID:        project.ID,
+			ProjectName:      project.Name,
+			ProjectPath:      project.PathWithNamespace,
+			ProjectWebURL:    webURL,
+			ProjectStatus:    projState,
+			BranchName:       defaultBranch,
+			IsDefaultBranch:  true,
+			IsProtected:      false,
+			Severity:         defSev,
+			OriginalSeverity: SeverityBefore(SeverityCritical, defSev),
+			Violations:       []string{"Default branch is completely unprotected"},
+			Details:          details,
+			Remediation:      remediation,
 		})
 	}
 

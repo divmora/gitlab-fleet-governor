@@ -60,6 +60,9 @@ Configurations are resolved in the following priority order:
 | `output_file_path` | string | `""` | Optional file path to save the summary report. |
 | `service_accounts` | []string | `[]` | Usernames, user IDs, or emails of accounts to classify as service accounts / bots. Email entries only match with an administrator token (see below). Also `--service-accounts` / `FLEET_SERVICE_ACCOUNTS`. |
 | `bot_patterns` | []string | `[]` | Wildcard or substring patterns matched against usernames, display names, and emails to classify bots. |
+| `audit.xlsx.merge_project_cells` | bool | `false` | Merge the project ID, name, state and URL cells across each project's rows in the Excel audit report. By default every row carries its project, so sheets sort and filter cleanly. Also `--xlsx-merge-project-cells`. |
+| `audit.protected_environments.exclude_stopped` | bool | `false` | Leave environments GitLab reports as stopped out of the `protected_environments` audit. Also `--exclude-stopped-environments`. |
+| `audit.protected_environments.exclude_patterns` | []string | `[]` | Leave environments whose name matches a pattern out of the `protected_environments` audit. `*` matches any characters, `/` included, so `review/*` matches every review app. Also `--exclude-environments`. |
 | `gitlab.base_url` | string | `"https://gitlab.com/api/v4"` | GitLab REST API v4 base URL. |
 | `gitlab.token` | string | `""` | Authentication token (`GITLAB_TOKEN` / `PRIVATE_TOKEN`). |
 | `gitlab.token_type` | string | `"private_token"` | Auth token type: `"private_token"`, `"oauth"`, `"job_token"`. |

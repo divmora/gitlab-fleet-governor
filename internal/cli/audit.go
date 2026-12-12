@@ -55,6 +55,15 @@ type auditFlags struct {
 	// FailOnAuditError makes the command exit non-zero when a module
 	// failed on any project or group, so the report is incomplete (#160).
 	FailOnAuditError bool
+
+	// Report layout and environment filters (#167). They add to
+	// settings.audit in the policy.
+	XLSXMergeProjectCells      bool
+	ExcludeStoppedEnvironments bool
+	ExcludeEnvironments        string
+
+	// xlsxOpts is resolved from the flags and settings.audit.xlsx.
+	xlsxOpts auditreport.XLSXOptions
 }
 
 func newAuditCmd() *cobra.Command {
@@ -119,6 +128,12 @@ terminal tables, with automated SMTP email distribution.`,
 	cmd.Flags().BoolVar(&flags.SMTPSkipVerify, "smtp-skip-tls-verify", false, "Skip TLS certificate verification (insecure/dev only)")
 	cmd.Flags().BoolVar(&flags.SMTPSendAttach, "smtp-send-attachment", true, "Attach Excel (.xlsx) report to the dispatched email")
 	addSummaryFileFlag(cmd, &flags.SummaryFile)
+	cmd.Flags().BoolVar(&flags.XLSXMergeProjectCells, "xlsx-merge-project-cells", false,
+		"Merge the project cells across each project's rows in the xlsx report (breaks sorting and filtering; default: every row carries its project)")
+	cmd.Flags().BoolVar(&flags.ExcludeStoppedEnvironments, "exclude-stopped-environments", false,
+		"Leave stopped environments out of the protected_environments audit")
+	cmd.Flags().StringVar(&flags.ExcludeEnvironments, "exclude-environments", "",
+		"Comma-separated environment name patterns to leave out of the protected_environments audit ('*' matches any characters, e.g. 'review/*')")
 	cmd.Flags().BoolVar(&flags.FailOnAuditError, "fail-on-audit-error", envBool("GOVERNOR_FAIL_ON_AUDIT_ERROR"),
 		"Exit non-zero when a check failed on any project or group (timeout, 5xx, 403), so the report is incomplete (env: GOVERNOR_FAIL_ON_AUDIT_ERROR)")
 	cmd.Flags().StringVar(&flags.SMTPGreeting, "smtp-greeting", os.Getenv("SMTP_GREETING"), "Greeting line prepended to the email body (env: SMTP_GREETING); defaults to 'Hello Team,' when empty")
@@ -155,6 +170,8 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 	if concurrency <= 0 {
 		concurrency = 10
 	}
+
+	applyAuditReportFlags(cfg, &flags)
 
 	slog.Info("Configuration loaded for audit",
 		"source", sourceDesc,
@@ -328,7 +345,7 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 		if exportFormat == auditreport.FormatXLSX {
 			var buf bytes.Buffer
 			mw := io.MultiWriter(f, &buf)
-			if err := auditreport.ExportAuditReport(reportData, exportFormat, mw); err != nil {
+			if err := auditreport.ExportAuditReport(reportData, exportFormat, mw, flags.xlsxOpts); err != nil {
 				return fmt.Errorf("failed to generate xlsx report: %w", err)
 			}
 			xlsxBytes = buf.Bytes()
@@ -443,7 +460,7 @@ func dispatchAuditEmail(
 	// If xlsxBytes not generated yet (e.g. format was json), generate in-memory for attachment
 	if flags.SMTPSendAttach && len(xlsxBytes) == 0 {
 		var buf bytes.Buffer
-		if err := auditreport.GenerateXLSX(reportData, &buf); err == nil {
+		if err := auditreport.GenerateXLSX(reportData, &buf, flags.xlsxOpts); err == nil {
 			xlsxBytes = buf.Bytes()
 		}
 	}
@@ -482,6 +499,24 @@ func dispatchAuditEmail(
 
 // envBool reports whether the environment variable key is set to a true
 // value ("1", "true", "yes"; case-insensitive).
+// applyAuditReportFlags adds the report layout and environment filter flags
+// to settings.audit, and resolves the xlsx options.
+func applyAuditReportFlags(cfg *config.PolicyConfig, flags *auditFlags) {
+	a := &cfg.Settings.Audit
+	if flags.XLSXMergeProjectCells {
+		a.XLSX.MergeProjectCells = true
+	}
+	if flags.ExcludeStoppedEnvironments {
+		a.ProtectedEnvironments.ExcludeStopped = true
+	}
+	for _, p := range strings.Split(flags.ExcludeEnvironments, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			a.ProtectedEnvironments.ExcludePatterns = append(a.ProtectedEnvironments.ExcludePatterns, p)
+		}
+	}
+	flags.xlsxOpts = auditreport.XLSXOptions{MergeProjectCells: a.XLSX.MergeProjectCells}
+}
+
 func envBool(key string) bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
 	case "1", "true", "yes":

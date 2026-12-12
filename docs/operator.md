@@ -4,8 +4,8 @@ The operator manages **`GitLabFleetPolicy`** resources (`governor.divmora.com/v1
 
 ```
 $ kubectl -n governance get gfp
-NAME                MODE      SCHEDULE      READY   LICENSED   LAST RUN    PROJECTS   DRIFT   AGE
-platform-baseline   enforce   0 */6 * * *   True    True       Succeeded   212        14      3d
+NAME                MODE      SCHEDULE      READY   LICENSED   LAST RUN    FAILED RUNS   PROJECTS   DRIFT   AGE
+platform-baseline   enforce   0 */6 * * *   True    True       Succeeded   1             212        14      3d
 ```
 
 ## How it works
@@ -15,7 +15,7 @@ For every `GitLabFleetPolicy` the controller:
 1. Reads the policy (`spec.policy.inline`, or a key of a ConfigMap in `spec.policy.configMapRef`) and runs the governor's own loader and validator on it, offline. The result is the `PolicyValid` condition. `${VAR}` references are not resolved by the operator; the run pod resolves them from its environment.
 2. Verifies the license in `spec.licenseRef` (a Secret key) and sets the `Licensed` condition and `status.license` (plan, customer, expiry, project limit). Without a `licenseRef` the policy runs on the free Community tier.
 3. If the policy is valid, creates or updates a ConfigMap `<name>-policy` holding the validated document and a CronJob `<name>`, both owned by the resource (deleted with it). An invalid edit never reaches the CronJob, which keeps running the last valid policy.
-4. When a run finishes, reads the JSON summary the run writes to its pod's termination message (`--summary-file=/dev/termination-log`) and copies it into `status.lastRun`, `status.projectsGoverned` and `status.driftCount`.
+4. When a run finishes, reads the JSON summary the run writes to its pod's termination message (`--summary-file=/dev/termination-log`) and copies it into `status.lastRun`, `status.projectsGoverned` and `status.driftCount`. A failed run is also kept in `status.lastFailure` and counted in `status.failedRuns`.
 
 There is no daemon state or extra storage: everything lives in the resource, its ConfigMap and its CronJob. Licenses are per product, so each policy points at its own license Secret instead of a shared license resource.
 
@@ -98,6 +98,8 @@ Each schedule runs one attempt (`backoffLimit: 0`, `concurrencyPolicy: Forbid`);
 | `conditions[Ready]` | The ConfigMap and CronJob are in sync (`Scheduled` or `Suspended`). |
 | `license` | Plan, ID, customer, expiry, days remaining and project limit. |
 | `lastRun` | Job name, `Succeeded`/`Failed`, mode (`plan`, `apply`, `audit`), start and completion time, scanned, changed, failed, violations, and the error message. An audit that finds critical issues exits non-zero but is still `Succeeded`; see `violations`. For an audit, `failed` counts the projects and groups where a check failed, so their findings are missing; the run is `Failed` only with `--fail-on-audit-error`. |
+| `lastFailure` | The most recent run that failed, with the same fields as `lastRun`. It stays after later runs succeed, so a failure between two successful runs is still visible. |
+| `failedRuns` | Failed runs the operator has recorded. The operator reads every run that finished since the last one it recorded, so a failure is counted even when a later run finished before the next reconcile. Shown as `FAILED RUNS` in `kubectl get gfp`; `-o wide` adds `LAST FAILURE`. |
 | `projectsGoverned` | Projects in scope on the last run. |
 | `driftCount` | Targets with drift on the last run (in `enforce` without `dryRun`: targets changed; in `audit`: `policy_drift` findings). |
 

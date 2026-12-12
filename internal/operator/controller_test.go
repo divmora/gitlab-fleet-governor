@@ -416,3 +416,34 @@ func TestJobToPolicy(t *testing.T) {
 	assert.Equal(t, types.NamespacedName{Namespace: ns, Name: "fleet"}, reqs[0].NamespacedName)
 	assert.Empty(t, jobToPolicy(context.Background(), &batchv1.Job{}))
 }
+
+func TestReconcileRecordsFailureBetweenSuccessfulRuns(t *testing.T) {
+	p := newPolicy(t, validPolicy)
+	p.Spec.Mode = governorv1alpha1.ModeAudit
+	r, c := newReconciler(t, p)
+	reconcileOnce(t, r)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	ok := summaryJSON(t, jobsummary.Summary{Command: "audit", Mode: "audit", Success: true, Projects: 5})
+	addFinishedJob(t, c, "fleet-1", now.Add(-3*time.Hour), true, ok)
+	got := reconcileOnce(t, r)
+	assert.Equal(t, "fleet-1", got.Status.LastRun.JobName)
+	assert.Nil(t, got.Status.LastFailure)
+	assert.Zero(t, got.Status.FailedRuns)
+
+	// Two runs finish before the next reconcile: a failure, then a success.
+	addFinishedJob(t, c, "fleet-2", now.Add(-2*time.Hour), false,
+		summaryJSON(t, jobsummary.Summary{Command: "audit", Mode: "audit", Success: false, Error: "GitLab API unreachable"}))
+	addFinishedJob(t, c, "fleet-3", now.Add(-1*time.Hour), true, ok)
+	got = reconcileOnce(t, r)
+	assert.Equal(t, "fleet-3", got.Status.LastRun.JobName)
+	assert.Equal(t, resultSucceeded, got.Status.LastRun.Result)
+	require.NotNil(t, got.Status.LastFailure)
+	assert.Equal(t, "fleet-2", got.Status.LastFailure.JobName)
+	assert.Contains(t, got.Status.LastFailure.Message, "unreachable")
+	assert.Equal(t, 1, got.Status.FailedRuns)
+
+	// Reconciling again doesn't count the same failure twice.
+	got = reconcileOnce(t, r)
+	assert.Equal(t, 1, got.Status.FailedRuns)
+}

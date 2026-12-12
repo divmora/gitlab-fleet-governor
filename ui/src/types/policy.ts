@@ -7,6 +7,16 @@ export interface GitLabSettings {
   retry_base_delay_ms?: number;
 }
 
+export interface AuditSettings {
+  xlsx?: {
+    merge_project_cells?: boolean;
+  };
+  protected_environments?: {
+    exclude_stopped?: boolean;
+    exclude_patterns?: string[];
+  };
+}
+
 export interface SettingsConfig {
   dry_run?: boolean;
   concurrency?: number;
@@ -14,6 +24,7 @@ export interface SettingsConfig {
   log_format?: 'text' | 'json';
   report_format?: 'table' | 'summary' | 'json' | 'csv' | 'markdown';
   gitlab?: GitLabSettings;
+  audit?: AuditSettings;
 }
 
 export interface GroupSelector {
