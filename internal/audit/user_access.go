@@ -114,19 +114,30 @@ func (a *UserAccessAuditor) AuditProject(ctx context.Context, client gl.GitLabCl
 	}
 	projState, isArchived, isInactive := EvaluateProjectLifecycle(project.Archived, isMarked, lastAct)
 
-	// 1. Fetch direct project members to distinguish direct vs inherited
-	directMembers, _, err := client.Members().ListProjectMembers(project.ID, &gitlab.ListProjectMembersOptions{
-		ListOptions: gitlab.ListOptions{PerPage: 100},
-	}, gitlab.WithContext(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("failed to list direct project members for %d: %w", project.ID, err)
-	}
-
+	// 1. Fetch direct project members to distinguish direct vs inherited.
+	// Every page is read: a member missed here would be labelled inherited.
 	directMap := make(map[int64]struct{})
-	for _, m := range directMembers {
-		if m != nil {
-			directMap[m.ID] = struct{}{}
+	directPage := int64(1)
+	for {
+		opts := &gitlab.ListProjectMembersOptions{
+			ListOptions: gitlab.ListOptions{
+				Page:    directPage,
+				PerPage: 100,
+			},
 		}
+		directMembers, resp, err := client.Members().ListProjectMembers(project.ID, opts, gitlab.WithContext(ctx))
+		if err != nil {
+			return nil, fmt.Errorf("failed to list direct project members for %d: %w", project.ID, err)
+		}
+		for _, m := range directMembers {
+			if m != nil {
+				directMap[m.ID] = struct{}{}
+			}
+		}
+		if resp == nil || resp.NextPage == 0 {
+			break
+		}
+		directPage = resp.NextPage
 	}
 
 	// 2. Fetch all members (both direct and inherited from parent groups)
