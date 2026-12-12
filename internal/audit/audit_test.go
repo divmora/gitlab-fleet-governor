@@ -811,3 +811,59 @@ func TestUserAccessAuditorDirectMembersPaged(t *testing.T) {
 		assert.Contains(t, f.Remediation, "/projects/", f.Username)
 	}
 }
+
+func TestProtectedEnvironmentsAuditor_EnvironmentFilter(t *testing.T) {
+	server, client, targetProj := setupMockGitLab(t)
+
+	server.State().ProtectEnvironment(targetProj.ID, &gogitlab.ProtectedEnvironment{Name: "production", RequiredApprovalCount: 1})
+	server.State().ProtectEnvironment(targetProj.ID, &gogitlab.ProtectedEnvironment{Name: "review/feature-a", RequiredApprovalCount: 0})
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "production", State: "available"})
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "review/feature-a", State: "available"})
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "review/feature-b", State: "available"})
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "staging-old", State: "stopped"})
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "staging", State: "available"})
+
+	names := func(fs []audit.ProtectedEnvironmentFinding) []string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.EnvironmentName)
+		}
+		return out
+	}
+
+	auditor := audit.NewProtectedEnvironmentsAuditor()
+	all, err := auditor.AuditProject(context.Background(), client, targetProj)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"production", "review/feature-a", "review/feature-b", "staging-old", "staging"}, names(all),
+		"without a filter every environment is reported")
+
+	auditor.SetEnvironmentFilter(config.AuditEnvironmentsConfig{ExcludeStopped: true, ExcludePatterns: []string{"review/*"}})
+	filtered, err := auditor.AuditProject(context.Background(), client, targetProj)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"production", "staging"}, names(filtered))
+}
+
+func TestSeverityAdjustment(t *testing.T) {
+	assert.Equal(t, audit.Severity(""), audit.SeverityBefore(audit.SeverityHigh, audit.SeverityHigh))
+	assert.Equal(t, audit.SeverityCritical, audit.SeverityBefore(audit.SeverityCritical, audit.SeverityMedium))
+
+	assert.Empty(t, audit.SeverityAdjustmentReason("", "Archived"))
+	assert.Equal(t, "Lowered from CRITICAL because the project is archived",
+		audit.SeverityAdjustmentReason(audit.SeverityCritical, "Archived"))
+	assert.Equal(t, "Lowered from HIGH because the project is pending deletion",
+		audit.SeverityAdjustmentReason(audit.SeverityHigh, "Pending Deletion"))
+	assert.Equal(t, "Lowered from HIGH because the project is inactive (no activity for 200d)",
+		audit.SeverityAdjustmentReason(audit.SeverityHigh, "Inactive (200d)"))
+}
+
+func TestProtectedEnvironmentsAuditor_RecordsOriginalSeverity(t *testing.T) {
+	server, client, targetProj := setupMockGitLab(t)
+	targetProj.Archived = true
+	server.State().AddEnvironment(targetProj.ID, &gogitlab.Environment{Name: "production"})
+
+	findings, err := audit.NewProtectedEnvironmentsAuditor().AuditProject(context.Background(), client, targetProj)
+	require.NoError(t, err)
+	require.Len(t, findings, 1)
+	assert.Equal(t, audit.SeverityMedium, findings[0].Severity)
+	assert.Equal(t, audit.SeverityCritical, findings[0].OriginalSeverity)
+}

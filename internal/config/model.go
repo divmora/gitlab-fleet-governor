@@ -81,6 +81,39 @@ type SettingsConfig struct {
 	// Notifications sends run and audit summaries to chat and alerting
 	// channels (Pro).
 	Notifications *NotificationsConfig `yaml:"notifications,omitempty" json:"notifications,omitempty"`
+
+	// Audit tunes the audit command's report.
+	Audit AuditSettingsConfig `yaml:"audit,omitempty" json:"audit,omitempty"`
+}
+
+// AuditSettingsConfig tunes the audit command's report.
+type AuditSettingsConfig struct {
+	// XLSX controls the layout of the Excel workbook.
+	XLSX AuditXLSXConfig `yaml:"xlsx,omitempty" json:"xlsx,omitempty"`
+
+	// ProtectedEnvironments chooses which environments the
+	// protected_environments module checks.
+	ProtectedEnvironments AuditEnvironmentsConfig `yaml:"protected_environments,omitempty" json:"protected_environments,omitempty"`
+}
+
+// AuditXLSXConfig controls the layout of the Excel audit workbook.
+type AuditXLSXConfig struct {
+	// MergeProjectCells merges the project ID, name, state and URL cells
+	// across each project's rows. By default every row carries its project,
+	// so the sheets can be sorted and filtered.
+	MergeProjectCells bool `yaml:"merge_project_cells,omitempty" json:"merge_project_cells,omitempty"`
+}
+
+// AuditEnvironmentsConfig leaves environments out of the
+// protected_environments audit.
+type AuditEnvironmentsConfig struct {
+	// ExcludeStopped leaves out environments GitLab reports as stopped.
+	ExcludeStopped bool `yaml:"exclude_stopped,omitempty" json:"exclude_stopped,omitempty"`
+
+	// ExcludePatterns leaves out environments whose name matches one of
+	// these patterns. '*' matches any characters, '/' included, so
+	// "review/*" matches every review app.
+	ExcludePatterns []string `yaml:"exclude_patterns,omitempty" json:"exclude_patterns,omitempty"`
 }
 
 // LicenseSettingsConfig encapsulates commercial enterprise license parameters.

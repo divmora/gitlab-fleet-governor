@@ -232,7 +232,7 @@ A module can fail on a project or group, for example after a timeout, a `5xx` th
 ### Multi-Sheet Excel Workbooks (`.xlsx`)
 When exported to `.xlsx` (default when `-o file.xlsx` is specified), GitLab Fleet Governor uses `excelize` to produce an executive workbook containing dedicated sheets:
 1. **Executive Summary**: KPI metrics cards (Projects Scanned, Total Findings, Critical, High, Medium, Low, Passing Counts), overall compliance health score badge, and module breakdown tables.
-2. **User Access**: Detailed direct membership audit with Project ID, Project Name, Project URL, Username, Role, Expiration Status, and Severity Badges. Contiguous rows for the same project are visually merged with clickable GitLab hyperlinks.
+2. **User Access**: Detailed direct membership audit with Project ID, Project Name, Project URL, Username, Role, Expiration Status, and Severity Badges. Every row carries its project, with clickable GitLab hyperlinks.
 3. **Bots & Service Accounts**: Audit of automated bot, service account, and project access tokens across repositories.
 4. **Protected Branch Access**: Branch names, push access levels, merge access levels, force push status, code owner requirement, and severity findings.
 5. **Protected Environments Access**: Environment names, deploy access tiers, approval thresholds, direct user deploy permissions, and findings.
@@ -246,9 +246,27 @@ When exported to `.xlsx` (default when `-o file.xlsx` is specified), GitLab Flee
 
 When some checks failed, an **Audit Errors** sheet follows the Executive Summary. See [Checks that fail](#checks-that-fail-incomplete-audits).
 
+#### Working with the workbook
+- **Sort and filter:** every findings sheet has an autofilter on its header row, and the header row is frozen. Each row carries its project ID, name, state and URL, so rows keep their project after a sort or filter. To merge those cells across a project's rows instead, as earlier releases did, set `settings.audit.xlsx.merge_project_cells: true` or pass `--xlsx-merge-project-cells`. Merged cells break sorting and filtering.
+- **Empty sheets:** a sheet with no findings has one line saying why, for example that no project in scope has deploy tokens, or that `repository_files` found no missing or drifted files. When a module didn't run (it was left out of `--modules`), its sheet says so and is hidden.
+- **Lowered severity:** findings on archived, pending-deletion and inactive (no activity for 180 days) projects are lowered: archived or pending deletion `CRITICAL` → `MEDIUM`, `HIGH`/`MEDIUM` → `LOW`; inactive `CRITICAL` → `HIGH`, `HIGH` → `MEDIUM`. The **Severity Adjustment** column says what the severity was and why it changed, for example "Lowered from CRITICAL because the project is archived". JSON has the same in `original_severity`.
+
+#### Leaving out environments
+`protected_environments` reports every environment, including dynamic review apps and stopped environments. On fleets with many review apps these can be most of the sheet. To leave them out:
+
+```yaml
+settings:
+  audit:
+    protected_environments:
+      exclude_stopped: true          # environments GitLab reports as stopped
+      exclude_patterns: ["review/*"] # '*' matches any characters, '/' included
+```
+
+The same from the command line: `--exclude-stopped-environments` and `--exclude-environments 'review/*,preview/*'`. Flags add to the policy's settings. Excluded environments are not reported at all, so leave out only environments that don't need deployment controls.
+
 ### Multi-Format Exporters
 Reports can be exported to multiple formats via `--format` or file extension detection:
-- `--format xlsx`: Formatted workbook with auto-filter headers, alternating rows, and column auto-sizing.
+- `--format xlsx`: Formatted workbook with auto-filter headers, frozen header rows, and column auto-sizing.
 - `--format json`: Machine-parseable JSON containing all findings and summary metrics.
 - `--format csv`: Tabular CSV output for spreadsheets and SIEM pipelines.
 - `--format markdown`: GitHub-flavored Markdown table with severity badges.

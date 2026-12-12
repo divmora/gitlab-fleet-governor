@@ -132,6 +132,7 @@ func (a *PipelineRetentionAuditor) AuditProject(ctx context.Context, client gl.G
 				OldestPipelineAgeDays:  oldestAgeDays,
 				StalePipelinesCount:    staleCount,
 				Severity:               sev,
+				OriginalSeverity:       SeverityBefore(baseSev, sev),
 				ViolationType:          "Retention Cleanup Failure",
 				Details: func() string {
 					d := fmt.Sprintf("Pipeline retention configured to %dd (%ds), but %d stale pipeline(s) older than %dd still exist (oldest pipeline #%d created %s, %dd old, %dd past retention cutoff).", retentionDays, retentionSec, staleCount, retentionDays, oldest.ID, createdStr, oldestAgeDays, overdueDays)
@@ -214,6 +215,7 @@ func (a *PipelineRetentionAuditor) AuditProject(ctx context.Context, client gl.G
 				OldestPipelineAgeDays:  oldestAgeDays,
 				StalePipelinesCount:    staleCount,
 				Severity:               sev,
+				OriginalSeverity:       SeverityBefore(SeverityLow, sev),
 				ViolationType:          "Pipeline Retention Disabled",
 				Details: func() string {
 					d := fmt.Sprintf("Pipeline deletion is disabled (0s); found %d pipeline(s) older than 90 days (oldest pipeline #%d created %s, %dd old). CI artifacts and job logs will accumulate indefinitely.", staleCount, oldest.ID, createdStr, oldestAgeDays)

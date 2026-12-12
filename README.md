@@ -69,13 +69,13 @@ Managing security baselines, branch protections, push rules, and compliance stan
   14. **CI/CD Job Token Scope**: Limit job token access to an allowlist of projects and groups, with pruning.
   15. **Secret Push Protection**: Fleet-wide secret push protection (GitLab Ultimate).
   16. **Deploy Keys & Tokens**: Managed deploy keys, read-only enforcement, rotation findings, and deploy token scope and expiry rules with optional revocation.
-  13. **Webhooks & Integrations**: Organization webhook endpoint provisioning, trigger filters, HMAC secret tokens, SSL verification.
-  14. **Members & Access Audit**: Over-privileged user detection, mandatory expiration dates, inherited maintainer deduplication.
-  15. **Repository Files**: Declarative cross-repo file synchronization (CODEOWNERS, SECURITY.md).
+  17. **Webhooks & Integrations**: Organization webhook endpoint provisioning, trigger filters, HMAC secret tokens, SSL verification.
+  18. **Members & Access Audit**: Over-privileged user detection, mandatory expiration dates, inherited maintainer deduplication.
+  19. **Repository Files**: Declarative cross-repo file synchronization (CODEOWNERS, SECURITY.md).
 - ⚡ **High Resilience & Concurrency**: Bounded worker pool, token-bucket rate limiting, reactive 429 backoff with full jitter, keyset streaming pagination.
 - 🔍 **Fleet-Wide Compliance & Security Auditing**: Dedicated non-mutating `audit` command inspecting user access expiration hygiene, protected branch security posture, and protected environment deployment approval gates.
 - 🧭 **Policy Drift Audit**: `audit` compares live settings with every policy section, using the same read-only plan as `run`. It reports each difference (with secrets redacted) and records a `PASS` per project and section as evidence that the control held.
-- 📑 **Multi-Sheet Excel (.xlsx) & Headless SMTP Dispatch**: Generates executive workbooks with auto-filtered sheets, contiguous row merging, and semantic color badges, with optional direct TLS / STARTTLS email delivery.
+- 📑 **Multi-Sheet Excel (.xlsx) & Headless SMTP Dispatch**: Generates executive workbooks with auto-filtered sheets and frozen headers, a project on every row so sheets sort and filter cleanly (merging is opt-in), and semantic color badges, with optional direct TLS / STARTTLS email delivery.
 - ☁️ **Dual Runtime & AWS Lambda**: Auto-detects `AWS_LAMBDA_FUNCTION_NAME` and handles EventBridge cron, S3 Put Object, and direct JSON events.
 - 📊 **Multi-Format Summary Reports**: ASCII terminal tables, structured JSON, CSV, and Markdown audit reports.
 

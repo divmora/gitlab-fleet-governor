@@ -28,6 +28,28 @@
           "items": { "type": "string" },
           "description": "Wildcard or substring patterns matching usernames, display names, or emails as bots"
         },
+        "audit": {
+          "type": "object",
+          "description": "Audit report layout and environment filters.",
+          "additionalProperties": false,
+          "properties": {
+            "xlsx": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "merge_project_cells": { "type": "boolean", "default": false, "description": "Merge the project cells across each project's rows in the Excel report. Breaks sorting and filtering." }
+              }
+            },
+            "protected_environments": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "exclude_stopped": { "type": "boolean", "default": false, "description": "Leave stopped environments out of the protected_environments audit." },
+                "exclude_patterns": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Environment name patterns to leave out of the protected_environments audit. '*' matches any characters, '/' included." }
+              }
+            }
+          }
+        },
         "notifications": {
           "type": "object",
           "description": "Run and audit summaries to chat and alerting channels (Pro).",

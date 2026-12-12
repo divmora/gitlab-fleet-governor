@@ -47,7 +47,8 @@ func ParseExportFormat(f string) (ExportFormat, error) {
 }
 
 // ExportAuditReport renders the audit report to out in the requested format.
-func ExportAuditReport(report *audit.AuditReport, format ExportFormat, out io.Writer) error {
+// xlsxOpts applies to the xlsx format only.
+func ExportAuditReport(report *audit.AuditReport, format ExportFormat, out io.Writer, xlsxOpts ...XLSXOptions) error {
 	if report == nil {
 		return fmt.Errorf("audit report cannot be nil")
 	}
@@ -57,7 +58,7 @@ func ExportAuditReport(report *audit.AuditReport, format ExportFormat, out io.Wr
 
 	switch format {
 	case FormatXLSX:
-		return GenerateXLSX(report, out)
+		return GenerateXLSX(report, out, xlsxOpts...)
 	case FormatJSON:
 		return exportJSON(report, out)
 	case FormatCSV:

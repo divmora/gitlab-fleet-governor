@@ -146,6 +146,7 @@ func (a *DeployKeysAuditor) AuditProject(ctx context.Context, client gl.GitLabCl
 			fixes = append(fixes, "Add the key to deploy_keys.keys or remove it from the project")
 		}
 
+		baseSeverity := severity
 		severity = AdjustSeverityForProject(severity, archived, inactive)
 		details := "Deploy key is compliant"
 		if len(violations) > 0 {
@@ -156,7 +157,7 @@ func (a *DeployKeysAuditor) AuditProject(ctx context.Context, client gl.GitLabCl
 			ProjectWebURL: webURL, ProjectStatus: state,
 			KeyTitle: k.Title, Fingerprint: k.FingerprintSHA256, CanPush: k.CanPush,
 			CreatedAt: created, AgeDays: age, ExpiresAt: expires,
-			Severity: severity, Violations: violations, Details: details, Remediation: strings.Join(fixes, "; "),
+			Severity: severity, OriginalSeverity: SeverityBefore(baseSeverity, severity), Violations: violations, Details: details, Remediation: strings.Join(fixes, "; "),
 		})
 	}
 	return findings, nil
@@ -218,7 +219,9 @@ func (a *DeployTokensAuditor) AuditProject(ctx context.Context, client gl.GitLab
 	for i := range findings {
 		findings[i].OwnerType, findings[i].OwnerID, findings[i].OwnerPath = "project", project.ID, project.PathWithNamespace
 		findings[i].OwnerWebURL, findings[i].ProjectStatus = webURL, state
-		findings[i].Severity = AdjustSeverityForProject(findings[i].Severity, archived, inactive)
+		base := findings[i].Severity
+		findings[i].Severity = AdjustSeverityForProject(base, archived, inactive)
+		findings[i].OriginalSeverity = SeverityBefore(base, findings[i].Severity)
 	}
 	return findings, nil
 }

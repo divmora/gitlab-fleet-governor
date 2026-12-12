@@ -34,17 +34,42 @@ type XLSXReportGenerator struct {
 
 	// multi adds an Instance column to every findings sheet (multi-instance audits).
 	multi bool
+
+	// mergeProjectCells merges the project columns across each project's
+	// rows instead of repeating them on every row.
+	mergeProjectCells bool
+
+	// activeModules holds the modules the audit ran, to explain empty sheets.
+	activeModules map[string]bool
+
+	// noteStyle styles the line that explains an empty sheet.
+	noteStyle int
+}
+
+// XLSXOptions controls the layout of the Excel workbook.
+type XLSXOptions struct {
+	// MergeProjectCells merges the Project ID, Name, State and URL cells
+	// across each project's rows. Merged cells look tidy but break sorting
+	// and filtering, so by default every row carries its project.
+	MergeProjectCells bool
 }
 
 // GenerateXLSX writes a multi-sheet Excel compliance audit report to w.
-func GenerateXLSX(report *audit.AuditReport, w io.Writer) error {
+func GenerateXLSX(report *audit.AuditReport, w io.Writer, opts ...XLSXOptions) error {
 	if report == nil {
 		return fmt.Errorf("audit report cannot be nil")
 	}
 
 	gen := &XLSXReportGenerator{
-		file:  excelize.NewFile(),
-		multi: report.IsMultiInstance(),
+		file:          excelize.NewFile(),
+		multi:         report.IsMultiInstance(),
+		activeModules: make(map[string]bool),
+	}
+	for _, o := range opts {
+		gen.mergeProjectCells = gen.mergeProjectCells || o.MergeProjectCells
+	}
+	for _, m := range report.ActiveModules {
+		gen.activeModules[m] = true
 	}
 	defer func() { _ = gen.file.Close() }()
 
@@ -270,6 +295,15 @@ func (g *XLSXReportGenerator) initStyles() error {
 		return err
 	}
 
+	// Empty Sheet Note Style
+	g.noteStyle, err = g.file.NewStyle(&excelize.Style{
+		Font:      &excelize.Font{Italic: true, Color: "555555", Size: 10, Family: "Segoe UI"},
+		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
+	})
+	if err != nil {
+		return err
+	}
+
 	// Card Header Style
 	g.cardHeaderStyle, err = g.file.NewStyle(&excelize.Style{
 		Font:      &excelize.Font{Bold: true, Color: "555555", Size: 9, Family: "Segoe UI"},
@@ -489,6 +523,7 @@ func (g *XLSXReportGenerator) buildUserAccessSheet(report *audit.AuditReport) er
 		"Violation Type",
 		"Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -501,11 +536,6 @@ func (g *XLSXReportGenerator) buildUserAccessSheet(report *audit.AuditReport) er
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -557,6 +587,7 @@ func (g *XLSXReportGenerator) buildUserAccessSheet(report *audit.AuditReport) er
 			f.ViolationType,
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -597,17 +628,9 @@ func (g *XLSXReportGenerator) buildUserAccessSheet(report *audit.AuditReport) er
 		spans = append(spans, *currentSpan)
 	}
 
-	// Automatic Merging of contiguous duplicate project metadata rows (Project ID, Name, State, URL)
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -635,6 +658,7 @@ func (g *XLSXReportGenerator) buildBotAccessSheet(report *audit.AuditReport) err
 		"Violation Type",
 		"Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -647,11 +671,6 @@ func (g *XLSXReportGenerator) buildBotAccessSheet(report *audit.AuditReport) err
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -703,6 +722,7 @@ func (g *XLSXReportGenerator) buildBotAccessSheet(report *audit.AuditReport) err
 			f.ViolationType,
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -743,16 +763,9 @@ func (g *XLSXReportGenerator) buildBotAccessSheet(report *audit.AuditReport) err
 		spans = append(spans, *currentSpan)
 	}
 
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -780,6 +793,7 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 		"Status",
 		"Violations / Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -792,11 +806,6 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -859,6 +868,7 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 			string(f.Severity),
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -917,17 +927,9 @@ func (g *XLSXReportGenerator) buildProtectedBranchesSheet(report *audit.AuditRep
 		spans = append(spans, *currentSpan)
 	}
 
-	// Contiguous row merging across columns 1..4
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -953,6 +955,7 @@ func (g *XLSXReportGenerator) buildProtectedEnvironmentsSheet(report *audit.Audi
 		"Status",
 		"Violations / Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -965,11 +968,6 @@ func (g *XLSXReportGenerator) buildProtectedEnvironmentsSheet(report *audit.Audi
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -1021,6 +1019,7 @@ func (g *XLSXReportGenerator) buildProtectedEnvironmentsSheet(report *audit.Audi
 			string(f.Severity),
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -1067,17 +1066,9 @@ func (g *XLSXReportGenerator) buildProtectedEnvironmentsSheet(report *audit.Audi
 		spans = append(spans, *currentSpan)
 	}
 
-	// Contiguous row merging across columns 1..4
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -1105,6 +1096,7 @@ func (g *XLSXReportGenerator) buildPipelineRetentionSheet(report *audit.AuditRep
 		"Violation Type",
 		"Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -1117,11 +1109,6 @@ func (g *XLSXReportGenerator) buildPipelineRetentionSheet(report *audit.AuditRep
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -1191,6 +1178,7 @@ func (g *XLSXReportGenerator) buildPipelineRetentionSheet(report *audit.AuditRep
 			f.ViolationType,
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -1231,17 +1219,9 @@ func (g *XLSXReportGenerator) buildPipelineRetentionSheet(report *audit.AuditRep
 		spans = append(spans, *currentSpan)
 	}
 
-	// Contiguous row merging across columns 1..4
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -1265,6 +1245,7 @@ func (g *XLSXReportGenerator) buildRepositoryFilesSheet(report *audit.AuditRepor
 		"Violation Type",
 		"Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -1277,11 +1258,6 @@ func (g *XLSXReportGenerator) buildRepositoryFilesSheet(report *audit.AuditRepor
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -1322,6 +1298,7 @@ func (g *XLSXReportGenerator) buildRepositoryFilesSheet(report *audit.AuditRepor
 			f.ViolationType,
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -1362,17 +1339,9 @@ func (g *XLSXReportGenerator) buildRepositoryFilesSheet(report *audit.AuditRepor
 		spans = append(spans, *currentSpan)
 	}
 
-	// Contiguous row merging across columns 1..4
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -1397,6 +1366,7 @@ func (g *XLSXReportGenerator) buildProtectedTagsSheet(report *audit.AuditReport)
 		"Status",
 		"Violations / Details",
 		"Remediation",
+		"Severity Adjustment",
 	}
 	if g.multi {
 		headers = append(headers, "Instance")
@@ -1409,11 +1379,6 @@ func (g *XLSXReportGenerator) buildProtectedTagsSheet(report *audit.AuditReport)
 	lastHeaderCell, _ := excelize.CoordinatesToCellName(len(headers), 1)
 	_ = g.file.SetCellStyle(sheet, "A1", lastHeaderCell, g.headerStyle)
 
-	type projectSpan struct {
-		ProjectID int64
-		StartRow  int
-		EndRow    int
-	}
 	var spans []projectSpan
 	var currentSpan *projectSpan
 
@@ -1465,6 +1430,7 @@ func (g *XLSXReportGenerator) buildProtectedTagsSheet(report *audit.AuditReport)
 			string(f.Severity),
 			f.Details,
 			f.Remediation,
+			audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus),
 		}
 		if g.multi {
 			values = append(values, f.Instance)
@@ -1513,17 +1479,9 @@ func (g *XLSXReportGenerator) buildProtectedTagsSheet(report *audit.AuditReport)
 		spans = append(spans, *currentSpan)
 	}
 
-	// Contiguous row merging across columns 1..4
-	for _, span := range spans {
-		if span.StartRow < span.EndRow {
-			for col := 1; col <= 4; col++ {
-				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
-				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
-				_ = g.file.MergeCell(sheet, topCell, bottomCell)
-			}
-		}
-	}
+	g.mergeProjectSpans(sheet, spans)
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -1618,8 +1576,97 @@ func (g *XLSXReportGenerator) buildUserDirectorySheet(report *audit.AuditReport)
 		row++
 	}
 
+	g.finishSheet(sheet, len(headers), row-2)
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
+}
+
+// projectSpan is the run of rows that one project's findings fill.
+type projectSpan struct {
+	ProjectID int64
+	StartRow  int
+	EndRow    int
+}
+
+// mergeProjectSpans merges the project columns (ID, name, state, URL) over
+// each project's rows when the workbook was asked to merge them.
+func (g *XLSXReportGenerator) mergeProjectSpans(sheet string, spans []projectSpan) {
+	if !g.mergeProjectCells {
+		return
+	}
+	for _, span := range spans {
+		if span.StartRow < span.EndRow {
+			for col := 1; col <= 4; col++ {
+				topCell, _ := excelize.CoordinatesToCellName(col, span.StartRow)
+				bottomCell, _ := excelize.CoordinatesToCellName(col, span.EndRow)
+				_ = g.file.MergeCell(sheet, topCell, bottomCell)
+			}
+		}
+	}
+}
+
+// sheetModules maps each findings sheet to the audit module that fills it.
+var sheetModules = map[string]audit.ModuleName{
+	"User Access":                   audit.ModuleUserAccess,
+	"Bots & Service Accounts":       audit.ModuleUserAccess,
+	"Protected Branch Access":       audit.ModuleProtectedBranches,
+	"Protected Environments Access": audit.ModuleProtectedEnvironments,
+	"Pipeline Retention":            audit.ModulePipelineRetention,
+	"Repository Files":              audit.ModuleRepositoryFiles,
+	"Protected Tags":                audit.ModuleProtectedTags,
+	"Deploy Keys":                   audit.ModuleDeployKeys,
+	"Deploy Tokens":                 audit.ModuleDeployTokens,
+	"Group Settings":                audit.ModuleGroupSettings,
+	"Policy Drift":                  audit.ModulePolicyDrift,
+}
+
+// emptySheetNote says why a sheet has no rows.
+func (g *XLSXReportGenerator) emptySheetNote(sheet string) (note string, ran bool) {
+	m, ok := sheetModules[sheet]
+	if !ok {
+		return "No rows.", true
+	}
+	if !g.activeModules[string(m)] {
+		return fmt.Sprintf("Not run: the %s module was not selected for this audit (--modules).", m), false
+	}
+	switch m {
+	case audit.ModuleRepositoryFiles:
+		return "No findings: repository_files reports only missing or drifted files listed under policies.repository_files, and found none (or the policy lists no files).", true
+	case audit.ModuleGroupSettings:
+		return "No findings: group_settings checks the groups in scope, and this audit had none.", true
+	case audit.ModuleDeployTokens:
+		return "No findings: no project or group in scope has deploy tokens.", true
+	case audit.ModuleDeployKeys:
+		return "No findings: no project in scope has deploy keys enabled.", true
+	case audit.ModulePolicyDrift:
+		return "No findings: policy_drift compares projects and groups with the policy sections, and none applied.", true
+	}
+	return fmt.Sprintf("No findings: the %s module found nothing to report.", m), true
+}
+
+// finishSheet makes a findings sheet easy to work with: the header row
+// stays frozen and carries an autofilter. A sheet with no data rows gets
+// one line saying why, and is hidden when its module did not run.
+func (g *XLSXReportGenerator) finishSheet(sheet string, cols, dataRows int) {
+	_ = g.file.SetPanes(sheet, &excelize.Panes{
+		Freeze:      true,
+		YSplit:      1,
+		TopLeftCell: "A2",
+		ActivePane:  "bottomLeft",
+	})
+	if dataRows <= 0 {
+		note, ran := g.emptySheetNote(sheet)
+		_ = g.file.SetCellValue(sheet, "A2", note)
+		lastCell, _ := excelize.CoordinatesToCellName(cols, 2)
+		_ = g.file.MergeCell(sheet, "A2", lastCell)
+		_ = g.file.SetCellStyle(sheet, "A2", lastCell, g.noteStyle)
+		if !ran {
+			_ = g.file.SetSheetVisible(sheet, false)
+		}
+		return
+	}
+	lastCell, _ := excelize.CoordinatesToCellName(cols, dataRows+1)
+	_ = g.file.AutoFilter(sheet, "A1:"+lastCell, nil)
 }
 
 func (g *XLSXReportGenerator) severityStyle(s audit.Severity) int {
@@ -1705,6 +1752,7 @@ func (g *XLSXReportGenerator) buildInstancesSheet(report *audit.AuditReport) err
 			}
 		}
 	}
+	g.finishSheet(sheet, len(headers), len(report.Instances))
 	g.applyColumnWidths(sheet, maxColLengths)
 	return nil
 }
@@ -1765,6 +1813,7 @@ func (g *XLSXReportGenerator) buildFindingsSheet(sheet string, headers []string,
 			}
 		}
 	}
+	g.finishSheet(sheet, len(headers), len(rows))
 	g.applyColumnWidths(sheet, maxLens)
 	return nil
 }
@@ -1773,11 +1822,11 @@ func (g *XLSXReportGenerator) buildCredentialAndGroupSheets(report *audit.AuditR
 	keys := make([]xlsxRow, 0, len(report.DeployKeyFindings))
 	for _, f := range report.DeployKeyFindings {
 		keys = append(keys, xlsxRow{
-			values:   []any{f.ProjectID, f.ProjectPath, f.ProjectStatus, f.ProjectWebURL, f.KeyTitle, f.Fingerprint, boolToYesNo(f.CanPush), f.CreatedAt, f.AgeDays, f.ExpiresAt, string(f.Severity), f.Details, f.Remediation},
+			values:   []any{f.ProjectID, f.ProjectPath, f.ProjectStatus, f.ProjectWebURL, f.KeyTitle, f.Fingerprint, boolToYesNo(f.CanPush), f.CreatedAt, f.AgeDays, f.ExpiresAt, string(f.Severity), f.Details, f.Remediation, audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus)},
 			severity: f.Severity, url: f.ProjectWebURL, instance: f.Instance,
 		})
 	}
-	if err := g.buildFindingsSheet("Deploy Keys", []string{"Project ID", "Project Path", "Project State", "Project URL", "Key Title", "Fingerprint", "Can Push", "Created", "Age (days)", "Expires", "Status", "Details", "Remediation"}, 3, 10, keys); err != nil {
+	if err := g.buildFindingsSheet("Deploy Keys", []string{"Project ID", "Project Path", "Project State", "Project URL", "Key Title", "Fingerprint", "Can Push", "Created", "Age (days)", "Expires", "Status", "Details", "Remediation", "Severity Adjustment"}, 3, 10, keys); err != nil {
 		return err
 	}
 
@@ -1788,11 +1837,11 @@ func (g *XLSXReportGenerator) buildCredentialAndGroupSheets(report *audit.AuditR
 			expires = "Never"
 		}
 		tokens = append(tokens, xlsxRow{
-			values:   []any{f.OwnerType, f.OwnerID, f.OwnerPath, f.OwnerWebURL, f.TokenName, f.Username, strings.Join(f.Scopes, ", "), expires, boolToYesNo(f.Expired), string(f.Severity), f.Details, f.Remediation},
+			values:   []any{f.OwnerType, f.OwnerID, f.OwnerPath, f.OwnerWebURL, f.TokenName, f.Username, strings.Join(f.Scopes, ", "), expires, boolToYesNo(f.Expired), string(f.Severity), f.Details, f.Remediation, audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus)},
 			severity: f.Severity, url: f.OwnerWebURL, instance: f.Instance,
 		})
 	}
-	if err := g.buildFindingsSheet("Deploy Tokens", []string{"Owner Type", "Owner ID", "Owner Path", "Owner URL", "Token Name", "Username", "Scopes", "Expires", "Expired", "Status", "Details", "Remediation"}, 3, 9, tokens); err != nil {
+	if err := g.buildFindingsSheet("Deploy Tokens", []string{"Owner Type", "Owner ID", "Owner Path", "Owner URL", "Token Name", "Username", "Scopes", "Expires", "Expired", "Status", "Details", "Remediation", "Severity Adjustment"}, 3, 9, tokens); err != nil {
 		return err
 	}
 
@@ -1813,17 +1862,17 @@ func (g *XLSXReportGenerator) buildPolicyDriftSheet(report *audit.AuditReport) e
 	rows := make([]xlsxRow, 0, len(report.PolicyDriftFindings)+len(report.PolicyDriftNotChecked))
 	for _, f := range report.PolicyDriftFindings {
 		rows = append(rows, xlsxRow{
-			values:   []any{f.ResourceType, f.ResourceID, f.ResourcePath, f.ResourceWebURL, f.ProjectStatus, f.Section, string(f.Severity), strings.Join(f.Changes, "\n"), f.Details, f.Remediation},
+			values:   []any{f.ResourceType, f.ResourceID, f.ResourcePath, f.ResourceWebURL, f.ProjectStatus, f.Section, string(f.Severity), strings.Join(f.Changes, "\n"), f.Details, f.Remediation, audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus)},
 			severity: f.Severity, url: f.ResourceWebURL, instance: f.Instance,
 		})
 	}
 	for _, sk := range report.PolicyDriftNotChecked {
 		rows = append(rows, xlsxRow{
-			values:   []any{"", "", "", "", "", sk.Section, "NOT CHECKED", "", sk.Reason, ""},
+			values:   []any{"", "", "", "", "", sk.Section, "NOT CHECKED", "", sk.Reason, "", ""},
 			severity: audit.SeverityInfo, instance: sk.Instance,
 		})
 	}
-	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation"}, 3, 6, rows)
+	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation", "Severity Adjustment"}, 3, 6, rows)
 }
 
 // buildAuditErrorsSheet lists the module checks that failed on a project or

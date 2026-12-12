@@ -132,6 +132,7 @@ func (a *ProtectedTagsAuditor) AuditProject(ctx context.Context, client gl.GitLa
 		}
 
 		// De-prioritize archived, inactive, or pending deletion projects
+		baseSeverity := severity
 		severity = AdjustSeverityForProject(severity, isArchived, isInactive)
 		if isMarked {
 			details = fmt.Sprintf("[PENDING DELETION] %s", details)
@@ -155,6 +156,7 @@ func (a *ProtectedTagsAuditor) AuditProject(ctx context.Context, client gl.GitLa
 			DirectUserCreateGrants:    directUsers,
 			DirectGroupCreateGrants:   directGroups,
 			Severity:                  severity,
+			OriginalSeverity:          SeverityBefore(baseSeverity, severity),
 			Violations:                violations,
 			Details:                   details,
 			Remediation:               remediation,
@@ -186,6 +188,7 @@ func (a *ProtectedTagsAuditor) AuditProject(ctx context.Context, client gl.GitLa
 			IsProtected:               false,
 			CreateAccessLevelsSummary: "Unprotected",
 			Severity:                  defSev,
+			OriginalSeverity:          SeverityBefore(SeverityCritical, defSev),
 			Violations:                []string{"Project has zero protected tags configured"},
 			Details:                   details,
 			Remediation:               remediation,
@@ -215,6 +218,7 @@ func (a *ProtectedTagsAuditor) AuditProject(ctx context.Context, client gl.GitLa
 			IsProtected:               false,
 			CreateAccessLevelsSummary: "Unprotected",
 			Severity:                  defSev,
+			OriginalSeverity:          SeverityBefore(SeverityHigh, defSev),
 			Violations:                []string{"Release tags are unprotected"},
 			Details:                   details,
 			Remediation:               remediation,

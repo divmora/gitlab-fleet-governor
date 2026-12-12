@@ -229,19 +229,13 @@ func TestGenerateXLSX(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "CRITICAL", statusVal)
 
-	// Verify row merging on Project ID (col A rows 2 and 3 for project 101)
+	// Every row carries its project by default, so the sheet sorts and filters (#167).
 	mergedCells, err := xlFile.GetMergeCells("User Access")
 	require.NoError(t, err)
-	hasMergedProject := false
-	for _, m := range mergedCells {
-		topCell := m.GetStartAxis()
-		bottomCell := m.GetEndAxis()
-		if topCell == "A2" && bottomCell == "A3" {
-			hasMergedProject = true
-			break
-		}
-	}
-	assert.True(t, hasMergedProject, "Expected project metadata cells A2:A3 to be merged for project 101")
+	assert.Empty(t, mergedCells, "project cells are not merged by default")
+	projectID, err := xlFile.GetCellValue("User Access", "A3")
+	require.NoError(t, err)
+	assert.Equal(t, "101", projectID)
 
 	// Verify Protected Branch Access Content
 	branchVal, err := xlFile.GetCellValue("Protected Branch Access", "E2")

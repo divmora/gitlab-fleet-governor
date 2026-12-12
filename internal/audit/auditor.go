@@ -287,6 +287,13 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 	} else if setter, ok := a.protectedEnvAud.(interface{ SetUserRegistry(*UserRegistry) }); ok {
 		setter.SetUserRegistry(reg)
 	}
+	if a.policyCfg != nil {
+		if setter, ok := a.protectedEnvAud.(interface {
+			SetEnvironmentFilter(config.AuditEnvironmentsConfig)
+		}); ok {
+			setter.SetEnvironmentFilter(a.policyCfg.Settings.Audit.ProtectedEnvironments)
+		}
+	}
 
 	if a.pipelineRetentionAud == nil {
 		a.pipelineRetentionAud = NewPipelineRetentionAuditor()

@@ -85,6 +85,11 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
     if (s.gitlab?.rate_limit_rps !== undefined && s.gitlab.rate_limit_rps <= 0) {
       errors.push({ path: 'settings.gitlab.rate_limit_rps', message: 'rate_limit_rps must be greater than 0.', severity: 'error' });
     }
+    (s.audit?.protected_environments?.exclude_patterns ?? []).forEach((p: unknown, i: number) => {
+      if (typeof p !== 'string' || p.trim() === '') {
+        errors.push({ path: `settings.audit.protected_environments.exclude_patterns[${i}]`, message: 'exclude pattern must not be empty.', severity: 'error' });
+      }
+    });
   }
 
   // 4. Validate Target Selectors

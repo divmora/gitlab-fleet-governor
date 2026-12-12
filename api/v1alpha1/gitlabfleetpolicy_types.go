@@ -177,6 +177,16 @@ type GitLabFleetPolicyStatus struct {
 	// +optional
 	LastRun *RunStatus `json:"lastRun,omitempty"`
 
+	// LastFailure is the most recent finished run that failed. It stays
+	// after later runs succeed, so a failure between two successful runs is
+	// still visible.
+	// +optional
+	LastFailure *RunStatus `json:"lastFailure,omitempty"`
+
+	// FailedRuns counts the failed runs the controller has recorded.
+	// +optional
+	FailedRuns int `json:"failedRuns,omitempty"`
+
 	// ProjectsGoverned is the number of projects in scope on the last run.
 	// +optional
 	ProjectsGoverned int `json:"projectsGoverned,omitempty"`
@@ -250,6 +260,8 @@ type RunStatus struct {
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 // +kubebuilder:printcolumn:name="Licensed",type=string,JSONPath=`.status.conditions[?(@.type=="Licensed")].status`
 // +kubebuilder:printcolumn:name="Last Run",type=string,JSONPath=`.status.lastRun.result`
+// +kubebuilder:printcolumn:name="Failed Runs",type=integer,JSONPath=`.status.failedRuns`
+// +kubebuilder:printcolumn:name="Last Failure",type=date,JSONPath=`.status.lastFailure.completionTime`,priority=1
 // +kubebuilder:printcolumn:name="Projects",type=integer,JSONPath=`.status.projectsGoverned`
 // +kubebuilder:printcolumn:name="Drift",type=integer,JSONPath=`.status.driftCount`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`

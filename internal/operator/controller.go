@@ -334,6 +334,9 @@ func (r *Reconciler) syncOwned(ctx context.Context, p *governorv1alpha1.GitLabFl
 }
 
 // collectLastRun copies the newest finished Job's summary into the status.
+// Every Job that finished since the last one recorded is counted, so a
+// failed run between two successful ones still shows in lastFailure and
+// failedRuns.
 func (r *Reconciler) collectLastRun(ctx context.Context, p *governorv1alpha1.GitLabFleetPolicy) error {
 	jobs := &batchv1.JobList{}
 	if err := r.List(ctx, jobs, client.InNamespace(p.Namespace), client.MatchingLabels{LabelPolicy: p.Name}); err != nil {
@@ -350,20 +353,53 @@ func (r *Reconciler) collectLastRun(ctx context.Context, p *governorv1alpha1.Git
 	if len(finished) == 0 {
 		return nil
 	}
+	// Oldest first, so the newest run ends up in lastRun.
 	sort.Slice(finished, func(a, b int) bool {
 		ta, _ := jobFinished(finished[a])
 		tb, _ := jobFinished(finished[b])
-		return ta.After(tb)
+		return ta.Before(tb)
 	})
-	latest := finished[0]
-	if p.Status.LastRun != nil && p.Status.LastRun.JobName == latest.Name {
-		return nil
-	}
 
-	finishedAt, succeeded := jobFinished(latest)
+	for _, job := range finished {
+		if !newerThanLastRun(job, p.Status.LastRun) {
+			continue
+		}
+		run, summary := r.runStatus(ctx, job)
+		if summary != nil {
+			p.Status.ProjectsGoverned = summary.Projects
+			p.Status.DriftCount = summary.Drift
+		}
+		if run.Result == resultFailed {
+			p.Status.FailedRuns++
+			p.Status.LastFailure = run
+		}
+		p.Status.LastRun = run
+	}
+	return nil
+}
+
+// newerThanLastRun reports whether job finished after the run in last.
+func newerThanLastRun(job *batchv1.Job, last *governorv1alpha1.RunStatus) bool {
+	if last == nil {
+		return true
+	}
+	if last.JobName == job.Name {
+		return false
+	}
+	if last.CompletionTime == nil {
+		return true
+	}
+	finishedAt, _ := jobFinished(job)
+	return finishedAt.After(last.CompletionTime.Time)
+}
+
+// runStatus builds the status of one finished Job from its Job summary,
+// or from its log or conditions when there is none.
+func (r *Reconciler) runStatus(ctx context.Context, job *batchv1.Job) (*governorv1alpha1.RunStatus, *jobsummary.Summary) {
+	finishedAt, succeeded := jobFinished(job)
 	run := &governorv1alpha1.RunStatus{
-		JobName:        latest.Name,
-		StartTime:      latest.Status.StartTime,
+		JobName:        job.Name,
+		StartTime:      job.Status.StartTime,
 		CompletionTime: &metav1.Time{Time: finishedAt},
 		Result:         resultFailed,
 	}
@@ -371,7 +407,7 @@ func (r *Reconciler) collectLastRun(ctx context.Context, p *governorv1alpha1.Git
 		run.Result = resultSucceeded
 	}
 
-	msg, err := r.terminationMessage(ctx, latest)
+	msg, err := r.terminationMessage(ctx, job)
 	if err != nil {
 		run.Message = err.Error()
 	}
@@ -384,16 +420,15 @@ func (r *Reconciler) collectLastRun(ctx context.Context, p *governorv1alpha1.Git
 		} else {
 			run.Result = resultFailed
 		}
-		p.Status.ProjectsGoverned = s.Projects
-		p.Status.DriftCount = s.Drift
-	} else if msg != "" {
+		return run, s
+	}
+	if msg != "" {
 		// FallbackToLogsOnError: keep the tail of the log.
 		run.Message = tail(msg, 1024)
 	} else if run.Message == "" && !succeeded {
-		run.Message = jobFailureMessage(latest)
+		run.Message = jobFailureMessage(job)
 	}
-	p.Status.LastRun = run
-	return nil
+	return run, nil
 }
 
 // ownerCronJobName returns the name of the Job's controlling CronJob, or "".
