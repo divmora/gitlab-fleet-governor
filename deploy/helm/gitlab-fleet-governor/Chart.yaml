@@ -5,8 +5,8 @@ description: >-
   audit and policy-enforcement jobs on a schedule as CronJobs.
 type: application
 # Chart and app versions move together and are bumped by release-please.
-version: 0.27.0 # x-release-please-version
-appVersion: "0.27.0" # x-release-please-version
+version: 0.27.1 # x-release-please-version
+appVersion: "0.27.1" # x-release-please-version
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/divmora/gitlab-fleet-governor
 sources:
