@@ -76,8 +76,9 @@ func newAuditCmd() *cobra.Command {
 and projects. It evaluates user access expiration hygiene, protected branch
 configurations, protected environment deployment constraints, and CI/CD pipeline
 retention policies & unpruned stale pipeline accumulation, rendering
-executive multi-sheet Excel (.xlsx) workbooks, JSON, CSV, Markdown, HTML, or
-terminal tables, with automated SMTP email distribution.`,
+executive multi-sheet Excel (.xlsx) workbooks, JSON, CSV, Markdown, HTML,
+SARIF 2.1.0 (for GitHub and GitLab code scanning) or terminal tables, with
+automated SMTP email distribution.`,
 		Example: `  # Audit fleet and display terminal report
   gitlab-fleet-governor audit -c config.yaml
 
@@ -86,6 +87,9 @@ terminal tables, with automated SMTP email distribution.`,
 
   # Audit specific modules with JSON export
   gitlab-fleet-governor audit -c config.yaml --modules=user_access,protected_branches,pipeline_retention --format=json -o audit.json
+
+  # SARIF 2.1.0 for GitHub or GitLab code scanning (needs audit.export.sarif)
+  gitlab-fleet-governor audit -c config.yaml -o audit.sarif
 
   # Audit fleet and automatically email multi-sheet Excel report via SMTP
   gitlab-fleet-governor audit -c config.yaml -o audit-report.xlsx \
@@ -106,7 +110,7 @@ terminal tables, with automated SMTP email distribution.`,
 
 	cmd.Flags().StringVar(&flags.Modules, "modules", strings.Join(audit.AllModuleNames(), ","), "Comma-separated audit modules to execute: "+strings.Join(audit.AllModuleNames(), ", "))
 	addNotifyFlags(cmd, &flags.Notify)
-	cmd.Flags().StringVar(&flags.Format, "format", "", "Audit report presentation format (xlsx, json, csv, markdown, html, table)")
+	cmd.Flags().StringVar(&flags.Format, "format", "", "Audit report presentation format (xlsx, json, csv, markdown, html, sarif, table); default from settings.audit.format or the output file extension")
 	cmd.Flags().StringVarP(&flags.OutputFile, "output-file", "o", "", "Destination file path for the audit report (e.g. audit.xlsx, report.json)")
 	cmd.Flags().IntVar(&flags.Concurrency, "concurrency", 10, "Number of concurrent worker goroutines for fleet audits")
 	cmd.Flags().DurationVar(&flags.Timeout, "timeout", 0, "Global execution timeout duration (e.g. 15m, 1h; default: no timeout)")
@@ -251,30 +255,23 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 	if outputFile == "" {
 		outputFile = globalFlags.OutputFile
 	}
+	if outputFile == "" {
+		outputFile = cfg.Settings.Audit.OutputFile
+	}
 
+	format := flags.Format
+	if format == "" {
+		format = cfg.Settings.Audit.Format
+	}
 	exportFormat := auditreport.FormatTable
-	if flags.Format != "" {
-		parsed, err := auditreport.ParseExportFormat(flags.Format)
+	if format != "" {
+		parsed, err := auditreport.ParseExportFormat(format)
 		if err != nil {
 			return err
 		}
 		exportFormat = parsed
 	} else if outputFile != "" {
-		ext := strings.ToLower(filepath.Ext(outputFile))
-		switch ext {
-		case ".xlsx":
-			exportFormat = auditreport.FormatXLSX
-		case ".json":
-			exportFormat = auditreport.FormatJSON
-		case ".csv":
-			exportFormat = auditreport.FormatCSV
-		case ".md", ".markdown":
-			exportFormat = auditreport.FormatMarkdown
-		case ".html", ".htm":
-			exportFormat = auditreport.FormatHTML
-		default:
-			exportFormat = auditreport.FormatTable
-		}
+		exportFormat = auditreport.FormatForFile(outputFile)
 	}
 
 	if exportFormat == auditreport.FormatXLSX && outputFile == "" {
@@ -284,6 +281,9 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 	var requiredAuditFeatures []string
 	if exportFormat == auditreport.FormatXLSX {
 		requiredAuditFeatures = append(requiredAuditFeatures, "audit.export.xlsx")
+	}
+	if exportFormat == auditreport.FormatSARIF {
+		requiredAuditFeatures = append(requiredAuditFeatures, "audit.export.sarif")
 	}
 	if flags.SMTPHost != "" || flags.SMTPTo != "" || flags.SMTPCc != "" || flags.SMTPBcc != "" {
 		requiredAuditFeatures = append(requiredAuditFeatures, "audit.smtp")

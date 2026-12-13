@@ -26,6 +26,8 @@ func TestParseExportFormat(t *testing.T) {
 		{"md", report.FormatMarkdown, false},
 		{"html", report.FormatHTML, false},
 		{"table", report.FormatTable, false},
+		{"sarif", report.FormatSARIF, false},
+		{"SARIF", report.FormatSARIF, false},
 		{"unknown", "", true},
 	}
 

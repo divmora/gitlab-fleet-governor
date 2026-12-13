@@ -88,6 +88,14 @@ type SettingsConfig struct {
 
 // AuditSettingsConfig tunes the audit command's report.
 type AuditSettingsConfig struct {
+	// Format is the audit report format when --format is not given: xlsx,
+	// json, csv, markdown, html, sarif or table. Empty infers it from the
+	// output file extension.
+	Format string `yaml:"format,omitempty" json:"format,omitempty"`
+
+	// OutputFile is the audit report path when -o/--output-file is not given.
+	OutputFile string `yaml:"output_file,omitempty" json:"output_file,omitempty"`
+
 	// XLSX controls the layout of the Excel workbook.
 	XLSX AuditXLSXConfig `yaml:"xlsx,omitempty" json:"xlsx,omitempty"`
 

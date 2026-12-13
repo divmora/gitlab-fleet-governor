@@ -271,6 +271,15 @@ func TestValidate_SemanticErrors(t *testing.T) {
 			expectedErr: "settings.report_format",
 		},
 		{
+			name: "Invalid audit format",
+			cfg: &config.PolicyConfig{
+				Settings: config.SettingsConfig{
+					Audit: config.AuditSettingsConfig{Format: "pdf"},
+				},
+			},
+			expectedErr: "settings.audit.format",
+		},
+		{
 			name: "Invalid GitLab token type",
 			cfg: &config.PolicyConfig{
 				Settings: config.SettingsConfig{

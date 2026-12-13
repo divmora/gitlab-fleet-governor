@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ const (
 	FormatMarkdown ExportFormat = "markdown"
 	FormatHTML     ExportFormat = "html"
 	FormatTable    ExportFormat = "table"
+	FormatSARIF    ExportFormat = "sarif"
 )
 
 // ParseExportFormat parses a user-provided format string.
@@ -41,8 +43,33 @@ func ParseExportFormat(f string) (ExportFormat, error) {
 		return FormatHTML, nil
 	case "table", "tbl", "text", "summary":
 		return FormatTable, nil
+	case "sarif":
+		return FormatSARIF, nil
 	default:
-		return "", fmt.Errorf("unsupported audit report format %q (valid: xlsx, json, csv, markdown, html, table)", f)
+		return "", fmt.Errorf("unsupported audit report format %q (valid: xlsx, json, csv, markdown, html, sarif, table)", f)
+	}
+}
+
+// FormatForFile infers the export format from an output file name, falling
+// back to the table format for unknown extensions.
+func FormatForFile(name string) ExportFormat {
+	lower := strings.ToLower(name)
+	if strings.HasSuffix(lower, ".sarif") || strings.HasSuffix(lower, ".sarif.json") {
+		return FormatSARIF
+	}
+	switch filepath.Ext(lower) {
+	case ".xlsx":
+		return FormatXLSX
+	case ".json":
+		return FormatJSON
+	case ".csv":
+		return FormatCSV
+	case ".md", ".markdown":
+		return FormatMarkdown
+	case ".html", ".htm":
+		return FormatHTML
+	default:
+		return FormatTable
 	}
 }
 
@@ -69,6 +96,8 @@ func ExportAuditReport(report *audit.AuditReport, format ExportFormat, out io.Wr
 		return exportHTML(report, out)
 	case FormatTable:
 		return exportTable(report, out)
+	case FormatSARIF:
+		return ExportSARIF(report, out)
 	default:
 		return fmt.Errorf("unsupported export format: %s", format)
 	}

@@ -33,6 +33,8 @@
           "description": "Audit report layout and environment filters.",
           "additionalProperties": false,
           "properties": {
+            "format": { "enum": ["xlsx", "json", "csv", "markdown", "html", "sarif", "table"], "description": "Audit report format when --format is not given. Empty uses the output file extension. sarif needs audit.export.sarif." },
+            "output_file": { "type": "string", "description": "Audit report path when -o/--output-file is not given." },
             "xlsx": {
               "type": "object",
               "additionalProperties": false,
