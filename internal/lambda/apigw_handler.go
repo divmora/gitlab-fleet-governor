@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/divmora/gitlab-fleet-governor/internal/webhook"
 )
 
 // handleAPIGatewayEvent processes API Gateway / HTTP API proxy events and returns APIGatewayProxyResponse.
@@ -23,6 +25,12 @@ func (h *Handler) handleAPIGatewayEvent(ctx context.Context, rawEvent []byte, st
 			return formatAPIGatewayError(http.StatusBadRequest, fmt.Errorf("failed to decode base64 body: %w", err)), nil
 		}
 		bodyBytes = decoded
+	}
+
+	// GitLab system hooks and webhooks carry X-Gitlab-Event. They never
+	// supply a policy: the run uses the function's own configuration.
+	if headers := canonicalHeaders(apigwReq.Headers); headers.Get(webhook.HeaderEvent) != "" {
+		return h.handleGitLabWebhook(ctx, headers, apigwReq.QueryStringParameters["instance"], bodyBytes, startTime), nil
 	}
 
 	lambdaResp := h.handleDirectInvocation(ctx, bodyBytes, startTime)

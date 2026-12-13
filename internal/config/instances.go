@@ -45,6 +45,43 @@ type RunContext struct {
 	// PriorProjects is the number of projects already discovered on earlier
 	// instances in the same run, so licence limits apply to the whole fleet.
 	PriorProjects int
+
+	// Scope, when set, limits reconciliation to the groups and projects a
+	// GitLab event touched (see the serve command). Discovery and licence
+	// checks still cover the whole fleet the policy targets.
+	Scope *TargetScope
+}
+
+// TargetScope names the groups and projects a scoped (event-driven) run
+// reconciles. A project is in scope when its ID or path is listed, or when
+// it sits in or under a listed group. Only listed groups are reconciled as
+// groups. Targets the policy does not select are never reconciled.
+type TargetScope struct {
+	// ProjectIDs and ProjectPaths (path_with_namespace) select projects.
+	ProjectIDs   []int64
+	ProjectPaths []string
+
+	// GroupIDs and GroupPaths (full_path) select groups and every project
+	// in or below them.
+	GroupIDs   []int64
+	GroupPaths []string
+
+	// Reason describes what triggered the run, for logs and notifications
+	// (e.g. "project_create acme/api").
+	Reason string
+}
+
+// IsEmpty reports whether the scope selects nothing.
+func (s *TargetScope) IsEmpty() bool {
+	return s == nil || len(s.ProjectIDs)+len(s.ProjectPaths)+len(s.GroupIDs)+len(s.GroupPaths) == 0
+}
+
+// Size returns the number of entries in the scope.
+func (s *TargetScope) Size() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.ProjectIDs) + len(s.ProjectPaths) + len(s.GroupIDs) + len(s.GroupPaths)
 }
 
 // InstanceRun is one GitLab instance to govern, with the policy as it applies
@@ -84,7 +121,7 @@ func (p *PolicyConfig) InstanceRuns() ([]InstanceRun, error) {
 			}
 			c.Policies = *merged
 		}
-		c.Run = RunContext{Instance: inst.Name, InstanceCount: len(p.Instances)}
+		c.Run = RunContext{Instance: inst.Name, InstanceCount: len(p.Instances), Scope: p.Run.Scope}
 		runs = append(runs, InstanceRun{Name: inst.Name, Config: &c})
 	}
 	return runs, nil

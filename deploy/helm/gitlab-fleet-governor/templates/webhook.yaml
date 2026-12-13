@@ -1,0 +1,192 @@
+{{- if .Values.webhook.enabled }}
+{{- include "gfg.validate" . }}
+{{- $w := .Values.webhook }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gfg.webhook.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gfg.labels" . | nindent 4 }}
+    app.kubernetes.io/component: webhook
+spec:
+  # Events are batched in memory per pod; more replicas would each run their
+  # own reconciliation for the events they receive.
+  replicas: {{ $w.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "gfg.webhook.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gfg.webhook.selectorLabels" . | nindent 8 }}
+        {{- with $w.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- /* No policy checksum: serve reloads the policy before every run, so a policy change needs no restart. */}}
+      {{- with $w.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "gfg.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: {{ $w.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with $w.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: webhook
+          image: {{ include "gfg.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /usr/local/bin/gitlab-fleet-governor
+            - serve
+            - --config={{ include "gfg.configPath" . }}
+            - --listen=:{{ $w.port }}
+            - --log-level={{ .Values.logLevel }}
+            - --log-format={{ .Values.logFormat }}
+            {{- if not (kindIs "invalid" $w.dryRun) }}
+            - --dry-run={{ $w.dryRun }}
+            {{- end }}
+            {{- with $w.events }}
+            - --events={{ join "," . }}
+            {{- end }}
+            {{- range concat ($w.args | default list) ($w.extraArgs | default list) }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            {{- include "gfg.secretEnv" . | nindent 12 }}
+            - name: GLFG_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "gfg.secretName" . }}
+                  key: GLFG_WEBHOOK_SECRET
+            {{- with $w.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with $w.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $w.port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          {{- with $w.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $w.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            {{- include "gfg.policyVolumeMount" . | nindent 12 }}
+            - name: tmp-dir
+              mountPath: /tmp
+            {{- with $w.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        {{- include "gfg.policyVolume" . | nindent 8 }}
+        - name: tmp-dir
+          emptyDir: {}
+        {{- with $w.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $w.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gfg.webhook.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gfg.labels" . | nindent 4 }}
+    app.kubernetes.io/component: webhook
+  {{- with $w.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $w.service.type }}
+  selector:
+    {{- include "gfg.webhook.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $w.service.port }}
+      targetPort: http
+{{- if $w.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "gfg.webhook.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gfg.labels" . | nindent 4 }}
+    app.kubernetes.io/component: webhook
+  {{- with $w.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $w.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $w.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $w.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          # Only the hook endpoint is exposed; /metrics and the probes stay
+          # inside the cluster.
+          - path: /hooks/gitlab
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "gfg.webhook.fullname" $ }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}
+{{- end }}

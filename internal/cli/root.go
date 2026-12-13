@@ -113,6 +113,7 @@ and pipeline retention across fleets of GitLab projects and groups.`,
 	rootCmd.AddCommand(newInitCmd())
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newLambdaCmd())
+	rootCmd.AddCommand(newServeCmd())
 	rootCmd.AddCommand(newLicenseCmd())
 
 	return rootCmd

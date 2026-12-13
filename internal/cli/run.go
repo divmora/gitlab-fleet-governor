@@ -76,49 +76,13 @@ func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) (retErr
 		writeJobSummary(flags.SummaryFile, "run", summary, projects, changed, retErr)
 	}()
 
-	// 1. Ingest, substitute env vars, unmarshal and validate configuration
-	cfg, sourceDesc, err := config.Load(ctx, globalFlags.ConfigPath, config.LoadOptions{
-		LoaderOptions: []config.LoaderOption{config.WithStdin(cmd.InOrStdin())},
-	})
+	// 1. Ingest, substitute env vars, unmarshal and validate configuration,
+	// then apply CLI flag overrides.
+	cfg, sourceDesc, err := loadRunConfig(ctx, cmd)
 	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
+		return err
 	}
-
-	// 2. Apply CLI Flag Overrides
-	if cmd.Flags().Changed("dry-run") || cmd.InheritedFlags().Changed("dry-run") {
-		cfg.Settings.DryRun = &globalFlags.DryRun
-	}
-	if cmd.Flags().Changed("concurrency") || cmd.InheritedFlags().Changed("concurrency") {
-		cfg.Settings.Concurrency = globalFlags.Concurrency
-	}
-	if cmd.Flags().Changed("report-format") || cmd.InheritedFlags().Changed("report-format") {
-		cfg.Settings.ReportFormat = globalFlags.ReportFormat
-	}
-
-	dryRun := true
-	if cfg.Settings.DryRun != nil {
-		dryRun = *cfg.Settings.DryRun
-	}
-	concurrency := cfg.Settings.Concurrency
-	if concurrency <= 0 {
-		concurrency = 10
-	}
-
-	if globalFlags.LicenseKey != "" {
-		cfg.Settings.License.Key = globalFlags.LicenseKey
-	}
-	if globalFlags.LicenseFile != "" {
-		cfg.Settings.License.File = globalFlags.LicenseFile
-	}
-	if globalFlags.LicenseCRL != "" {
-		cfg.Settings.License.CRL = globalFlags.LicenseCRL
-	}
-	if globalFlags.LicenseCRLFile != "" {
-		cfg.Settings.License.CRLFile = globalFlags.LicenseCRLFile
-	}
-	if globalFlags.LicenseCRLURL != "" {
-		cfg.Settings.License.CRLURL = globalFlags.LicenseCRLURL
-	}
+	dryRun, concurrency := runMode(cfg)
 
 	slog.Info("Configuration loaded successfully",
 		"source", sourceDesc,
@@ -134,20 +98,7 @@ func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) (retErr
 		"instances", max(len(cfg.Instances), 1),
 	)
 
-	result, execErr := engine.ExecuteInstances(ctx, cfg, func(ctx context.Context, instCfg *config.PolicyConfig) (*engine.ExecutionResult, error) {
-		client, err := gitlab.NewClientForRun(instCfg)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize GitLab client: %w", err)
-		}
-		eng, err := engine.NewGovernanceEngine(client, instCfg,
-			engine.WithConcurrency(concurrency),
-			engine.WithDryRun(dryRun),
-		)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize governance engine: %w", err)
-		}
-		return eng.Execute(ctx, instCfg)
-	})
+	result, execErr := executeFleet(ctx, cfg, dryRun, concurrency)
 
 	// 6. Convert execution result to canonical report DTO
 	reportData := report.FromExecutionResult(result)
@@ -199,4 +150,76 @@ func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) (retErr
 	}
 
 	return nil
+}
+
+// loadRunConfig loads the policy named by --config and applies the global
+// flag overrides (dry-run, concurrency, report format, licence).
+func loadRunConfig(ctx context.Context, cmd *cobra.Command) (*config.PolicyConfig, string, error) {
+	cfg, sourceDesc, err := config.Load(ctx, globalFlags.ConfigPath, config.LoadOptions{
+		LoaderOptions: []config.LoaderOption{config.WithStdin(cmd.InOrStdin())},
+	})
+	if err != nil {
+		return nil, sourceDesc, fmt.Errorf("failed to load configuration: %w", err)
+	}
+
+	changed := func(name string) bool {
+		return cmd.Flags().Changed(name) || cmd.InheritedFlags().Changed(name)
+	}
+	if changed("dry-run") {
+		cfg.Settings.DryRun = &globalFlags.DryRun
+	}
+	if changed("concurrency") {
+		cfg.Settings.Concurrency = globalFlags.Concurrency
+	}
+	if changed("report-format") {
+		cfg.Settings.ReportFormat = globalFlags.ReportFormat
+	}
+
+	if globalFlags.LicenseKey != "" {
+		cfg.Settings.License.Key = globalFlags.LicenseKey
+	}
+	if globalFlags.LicenseFile != "" {
+		cfg.Settings.License.File = globalFlags.LicenseFile
+	}
+	if globalFlags.LicenseCRL != "" {
+		cfg.Settings.License.CRL = globalFlags.LicenseCRL
+	}
+	if globalFlags.LicenseCRLFile != "" {
+		cfg.Settings.License.CRLFile = globalFlags.LicenseCRLFile
+	}
+	if globalFlags.LicenseCRLURL != "" {
+		cfg.Settings.License.CRLURL = globalFlags.LicenseCRLURL
+	}
+	return cfg, sourceDesc, nil
+}
+
+// runMode returns the effective dry-run flag and concurrency of cfg.
+func runMode(cfg *config.PolicyConfig) (dryRun bool, concurrency int) {
+	dryRun = true
+	if cfg.Settings.DryRun != nil {
+		dryRun = *cfg.Settings.DryRun
+	}
+	concurrency = cfg.Settings.Concurrency
+	if concurrency <= 0 {
+		concurrency = 10
+	}
+	return dryRun, concurrency
+}
+
+// executeFleet discovers and reconciles each GitLab instance in cfg.
+func executeFleet(ctx context.Context, cfg *config.PolicyConfig, dryRun bool, concurrency int) (*engine.ExecutionResult, error) {
+	return engine.ExecuteInstances(ctx, cfg, func(ctx context.Context, instCfg *config.PolicyConfig) (*engine.ExecutionResult, error) {
+		client, err := gitlab.NewClientForRun(instCfg)
+		if err != nil {
+			return nil, fmt.Errorf("failed to initialize GitLab client: %w", err)
+		}
+		eng, err := engine.NewGovernanceEngine(client, instCfg,
+			engine.WithConcurrency(concurrency),
+			engine.WithDryRun(dryRun),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to initialize governance engine: %w", err)
+		}
+		return eng.Execute(ctx, instCfg)
+	})
 }

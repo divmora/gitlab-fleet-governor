@@ -38,6 +38,7 @@ const docPages = [
   { file: 'docs/configuration.md', slug: 'configuration', title: 'Configuration & Schema Reference', section: 'Core References' },
   { file: 'docs/operations.md', slug: 'operations', title: '11 Governance Reconcilers', section: 'Core References' },
   { file: 'docs/operator.md', slug: 'operator', title: 'Kubernetes Operator (GitLabFleetPolicy)', section: 'Operations' },
+  { file: 'docs/webhooks.md', slug: 'webhooks', title: 'Real-Time Webhook Receiver', section: 'Operations' },
   { file: 'docs/lambda.md', slug: 'lambda', title: 'AWS Lambda & Serverless Triggers', section: 'Operations' },
   { file: 'docs/ci-cd.md', slug: 'ci-cd', title: 'CI/CD Pipelines & Automation', section: 'Operations' },
   { file: 'docs/network.md', slug: 'network', title: 'Network & License Connectivity', section: 'Operations' },

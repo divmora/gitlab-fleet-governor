@@ -386,8 +386,6 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 		}, err
 	}
 
-	metrics.RecordDiscovery(fleet)
-
 	// 2. License Enforcement Phase (BSL 1.1)
 	licenseKey := cfg.Settings.License.Key
 	licenseFile := cfg.Settings.License.File
@@ -455,6 +453,9 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 	if cfg.Run.InstanceCount > 1 {
 		requiredFeatures = append(requiredFeatures, FeatureMultiInstance)
 	}
+	if cfg.Run.Scope != nil {
+		requiredFeatures = append(requiredFeatures, license.FeatureWebhookReceiver)
+	}
 
 	if _, err := license.Enforce(license.EnforcementOptions{
 		DiscoveredProjects: cfg.Run.PriorProjects + len(fleet.Projects),
@@ -470,6 +471,7 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 		Command:            "run",
 		RequiredFeatures:   requiredFeatures,
 	}); err != nil {
+		metrics.RecordDiscovery(fleet)
 		metrics.Finalize(time.Since(startTime))
 		snap := metrics.Snapshot()
 		return &ExecutionResult{
@@ -488,6 +490,18 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 			Duration:       time.Since(startTime),
 		}, err
 	}
+
+	// An event-driven run reconciles only the targets the event touched.
+	// Licence limits above still count the whole fleet the policy selects.
+	if scope := cfg.Run.Scope; scope != nil {
+		fleet = fleet.Scoped(scope)
+		slog.Info("Scoped reconciliation",
+			"reason", scope.Reason,
+			"projects", len(fleet.Projects),
+			"groups", len(fleet.Groups),
+		)
+	}
+	metrics.RecordDiscovery(fleet)
 
 	if fleet.IsEmpty() {
 		metrics.Finalize(time.Since(startTime))

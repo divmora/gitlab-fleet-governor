@@ -93,6 +93,10 @@ secret:
   gitlabBaseUrl: ""
   # Optional: commercial licence key (needed to govern more than 25 projects).
   licenseKey: ""
+  # Required with webhook.enabled: the secret token set on the GitLab system
+  # hook / webhook (stored as GLFG_WEBHOOK_SECRET). Use a long random value,
+  # e.g. `openssl rand -hex 32`.
+  webhookSecret: ""
   # Optional: SMTP settings for emailing audit reports.
   smtp:
     host: ""
@@ -177,6 +181,70 @@ cronJobs:
     args:
       - --report-format=json
     extraArgs: []
+
+# Real-time GitLab webhook receiver (Enterprise licence, feature
+# runtime.webhook_receiver). Runs `gitlab-fleet-governor serve` as a Deployment
+# with a Service (and optionally an Ingress) at /hooks/gitlab. Point a GitLab
+# system hook, or group/project webhooks, at it with secret.webhookSecret as
+# the secret token. Each event reconciles only the affected project or group
+# with the chart's policy; keep the CronJobs for full-fleet drift checks.
+webhook:
+  enabled: false
+  # Keep 1: events are batched in memory per pod.
+  replicaCount: 1
+  # true/false adds --dry-run=<value>; null leaves it to the policy.
+  # Safe default: simulate only. Set to false to apply changes to GitLab.
+  dryRun: true
+  # Events to act on (empty: all supported, see `serve --help`), e.g.
+  #   [project_create, project_transfer, user_add_to_team]
+  events: []
+  # Flags for `serve`, e.g. --debounce=10s, --max-scope=200.
+  args: []
+  extraArgs: []
+  port: 8080
+  terminationGracePeriodSeconds: 60
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  # Exposes only POST /hooks/gitlab. GitLab must be able to reach it.
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    #  - host: governor-hooks.example.com
+    tls: []
+    #  - secretName: governor-hooks-tls
+    #    hosts: [governor-hooks.example.com]
+  podAnnotations: {}
+  podLabels: {}
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
 
 # Kubernetes operator for GitLabFleetPolicy resources (governor.divmora.com/v1alpha1).
 # Each GitLabFleetPolicy gets its own validated ConfigMap and CronJob, and the

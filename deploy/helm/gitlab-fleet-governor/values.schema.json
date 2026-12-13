@@ -47,6 +47,7 @@
         "gitlabToken": { "type": "string" },
         "gitlabBaseUrl": { "type": "string" },
         "licenseKey": { "type": "string" },
+        "webhookSecret": { "type": "string" },
         "smtp": {
           "type": "object",
           "properties": {
@@ -95,6 +96,71 @@
     "tests": {
       "type": "object",
       "properties": { "enabled": { "type": "boolean" } }
+    },
+    "webhook": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicaCount": { "type": "integer", "minimum": 0 },
+        "dryRun": { "type": ["boolean", "null"] },
+        "events": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "group_create", "group_rename", "project_create", "project_rename", "project_transfer",
+              "project_update", "push", "subgroup_create", "user_add_to_group", "user_add_to_team",
+              "user_remove_from_group", "user_remove_from_team", "user_update_for_group", "user_update_for_team"
+            ]
+          }
+        },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "terminationGracePeriodSeconds": { "type": "integer", "minimum": 0 },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "annotations": { "type": "object" }
+          }
+        },
+        "ingress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "className": { "type": "string" },
+            "annotations": { "type": "object" },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["host"],
+                "properties": { "host": { "type": "string", "minLength": 1 } }
+              }
+            },
+            "tls": { "type": "array" }
+          }
+        },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" },
+        "resources": { "type": "object" },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": "object" },
+        "priorityClassName": { "type": "string" },
+        "extraEnv": { "type": "array" },
+        "extraEnvFrom": { "type": "array" },
+        "extraVolumes": { "type": "array" },
+        "extraVolumeMounts": { "type": "array" }
+      }
     },
     "operator": {
       "type": "object",

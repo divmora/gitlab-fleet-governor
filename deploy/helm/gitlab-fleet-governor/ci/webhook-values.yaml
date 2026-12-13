@@ -1,0 +1,24 @@
+# Webhook receiver alone (no CronJobs), exposed through an Ingress.
+secret:
+  gitlabToken: glpat-ci-placeholder
+  licenseKey: lic-ci-placeholder
+  webhookSecret: ci-webhook-secret-0123456789
+cronJobs:
+  audit:
+    enabled: false
+  enforce:
+    enabled: false
+webhook:
+  enabled: true
+  dryRun: false
+  events: [project_create, project_transfer, user_add_to_team]
+  args:
+    - --debounce=10s
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: governor-hooks.example.com
+    tls:
+      - secretName: governor-hooks-tls
+        hosts: [governor-hooks.example.com]

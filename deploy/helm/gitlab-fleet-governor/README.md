@@ -49,7 +49,8 @@ By default the chart creates a Secret from `secret.*`. Only non-empty values are
 |---|---|---|
 | `secret.gitlabToken` | `GITLAB_TOKEN` | yes |
 | `secret.gitlabBaseUrl` | `GITLAB_BASE_URL` | no |
-| `secret.licenseKey` | `DIVMORA_LICENSE_KEY` | no (needed above 25 projects) |
+| `secret.licenseKey` | `DIVMORA_LICENSE_KEY` | no (needed above 25 projects; Enterprise for the webhook receiver) |
+| `secret.webhookSecret` | `GLFG_WEBHOOK_SECRET` | with `webhook.enabled` (the GitLab hook's secret token) |
 | `secret.smtp.host`, `.port`, `.username`, `.password`, `.from`, `.to`, `.cc`, `.bcc` | `SMTP_*` | no (emails audit reports) |
 
 To keep secrets out of Helm values, create the Secret yourself (External Secrets Operator, Sealed Secrets, Vault, `kubectl create secret`) with the env var names above as keys and set:
@@ -94,6 +95,21 @@ cronJobs:
 The container command is `gitlab-fleet-governor <subcommand> --config=... --log-level=... --log-format=... [--dry-run=<dryRun>] <args> <extraArgs>`.
 
 Audit reports go to `/reports`, an `emptyDir` unless `reports.existingClaim` names a PVC.
+
+## Webhook receiver
+
+`webhook.enabled=true` runs `gitlab-fleet-governor serve` as a Deployment with a Service, and with `webhook.ingress.enabled=true` an Ingress that exposes only `POST /hooks/gitlab`. GitLab system hooks or group/project webhooks pointed at it trigger a run of the chart's policy that reconciles only the project or group each event touched, within seconds. It needs an Enterprise licence (`runtime.webhook_receiver`) and `secret.webhookSecret`. See [docs/webhooks.md](../../../docs/webhooks.md).
+
+```bash
+helm upgrade --install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
+  --namespace gitlab-fleet-governor --create-namespace \
+  --set secret.gitlabToken=glpat-... --set secret.licenseKey=DIV1... \
+  --set secret.webhookSecret="$(openssl rand -hex 32)" \
+  --set webhook.enabled=true --set webhook.dryRun=false \
+  --set webhook.ingress.enabled=true --set webhook.ingress.hosts[0].host=governor-hooks.example.com
+```
+
+Keep `replicaCount: 1` (events are batched in memory), and keep a scheduled job for full-fleet drift checks: events can be missed while the pod restarts, and not every GitLab setting change sends an event. `/metrics` (Prometheus) and the probes are served on the same port inside the cluster.
 
 ## Operator
 
@@ -144,6 +160,15 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 | `cronJobs.audit` | daily 01:00, xlsx report | |
 | `cronJobs.enforce` | every 6 h, `dryRun: true` | |
 | `tests.enabled` | `true` | `helm test` pod that runs `validate` |
+| `webhook.enabled` | `false` | Run the real-time webhook receiver (`serve`) |
+| `webhook.replicaCount` | `1` | Keep at 1 |
+| `webhook.dryRun` | `true` | `true`/`false` adds `--dry-run`; `null` leaves it to the policy |
+| `webhook.events` | `[]` | Events to act on; empty means all supported |
+| `webhook.args` / `extraArgs` | `[]` | `serve` flags, e.g. `--debounce=10s` |
+| `webhook.port` | `8080` | Container port |
+| `webhook.service.*` | `ClusterIP`, port `80` | `type`, `port`, `annotations` |
+| `webhook.ingress.*` | disabled | `enabled`, `className`, `annotations`, `hosts[].host`, `tls` |
+| `webhook.*` pod settings | see `values.yaml` | `terminationGracePeriodSeconds`, `podAnnotations`, `podLabels`, security contexts, `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` |
 | `operator.enabled` | `false` | Install the GitLabFleetPolicy operator |
 | `operator.crds.install` | `true` | Install the CRD with the chart |
 | `operator.crds.keep` | `true` | Keep the CRD (and every policy) on `helm uninstall` |
