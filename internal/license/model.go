@@ -77,10 +77,27 @@ func ExtractHost(rawURL string) string {
 	return liblicense.NormalizeHost(raw)
 }
 
+// Plan names issued by the Divmora license portal for GitLab Fleet Governor.
+const (
+	PlanPro        = "pro"
+	PlanEnterprise = "enterprise"
+	// PlanAudit is the time-limited Audit Edition: the compliance audit suite
+	// and its reports only. It never unlocks mutating governance features.
+	PlanAudit = "audit"
+	// PlanTrial is a time-limited evaluation with every Enterprise feature.
+	PlanTrial = "trial"
+)
+
+// FeatureAuditDriftPrefix prefixes a governance feature to entitle checking
+// that policy section in the read-only policy_drift audit without entitling
+// the mutating governance feature itself (e.g. "audit.drift.governance.runners").
+// "audit.*" matches every such feature.
+const FeatureAuditDriftPrefix = "audit.drift."
+
 // DefaultTierFeatures defines the first-class entitlement matrix mapping commercial plans
-// ("pro", "enterprise") to feature flags for GitLab Fleet Governor.
+// ("pro", "enterprise", "audit", "trial") to feature flags for GitLab Fleet Governor.
 var DefaultTierFeatures = liblicense.TierFeatures{
-	"pro": {
+	PlanPro: {
 		"governance.push_rules",
 		"governance.protected_branches",
 		"governance.project_settings",
@@ -101,7 +118,14 @@ var DefaultTierFeatures = liblicense.TierFeatures{
 		"notify.*",
 		"report.*",
 	},
-	"enterprise": {
+	PlanEnterprise: {
+		"*",
+	},
+	PlanAudit: {
+		"audit.*",
+		"report.*",
+	},
+	PlanTrial: {
 		"*",
 	},
 }
@@ -171,6 +195,14 @@ func AssertFeature(status *ValidationStatus, feature string) error {
 			feature, status.Claims.Plan, err, strings.ToUpper(tierReq))
 	}
 	return nil
+}
+
+// AuditDriftEntitled reports whether the policy_drift audit may check the
+// policy section gated by the given governance feature: either the feature
+// itself is entitled, or the licence entitles auditing it read-only
+// (FeatureAuditDriftPrefix + feature, which "audit.*" covers).
+func AuditDriftEntitled(status *ValidationStatus, feature string) bool {
+	return AssertFeature(status, feature) == nil || AssertFeature(status, FeatureAuditDriftPrefix+feature) == nil
 }
 
 // AssertFeature checks if a feature is authorized on this ValidationStatus instance.
