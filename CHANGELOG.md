@@ -7,6 +7,15 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.29.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.28.0...v0.29.0) (2026-12-13)
+
+
+### Features
+
+* **audit:** SARIF 2.1.0 output for audit findings ([#181](https://github.com/divmora/gitlab-fleet-governor/issues/181)) ([64fce50](https://github.com/divmora/gitlab-fleet-governor/commit/64fce50ad9bf4951b4476dc2b7228e3be5da8b30)), closes [#179](https://github.com/divmora/gitlab-fleet-governor/issues/179)
+* **license:** add audit and trial plans ([#180](https://github.com/divmora/gitlab-fleet-governor/issues/180)) ([98a6345](https://github.com/divmora/gitlab-fleet-governor/commit/98a63459b549c396721f6ce00067c0716cc4a5f3))
+* real-time GitLab webhook receiver (serve) ([#183](https://github.com/divmora/gitlab-fleet-governor/issues/183)) ([5fbee4a](https://github.com/divmora/gitlab-fleet-governor/commit/5fbee4a9efbe8c374b2ecd9cc470647bcc9875b0)), closes [#178](https://github.com/divmora/gitlab-fleet-governor/issues/178)
+
 ## [0.28.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.27.0...v0.28.0) (2026-12-12)
 
 
