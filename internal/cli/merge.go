@@ -90,6 +90,10 @@ func executeMerge(ctx context.Context, cmd *cobra.Command, flags mergeFlags) err
 	if globalFlags.ConfigPath != "" {
 		cfg, _, err := config.Load(ctx, globalFlags.ConfigPath)
 		if err == nil && cfg != nil {
+			applyLicenseFlags(cfg)
+			if err := resolvePolicySecrets(ctx, cfg); err != nil {
+				return err
+			}
 			selected, err := selectInstance(cfg, flags.Instance)
 			if err != nil {
 				return err

@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 )
 
 // Notification severities, lowest first.
@@ -20,7 +22,8 @@ const (
 )
 
 // NotificationsConfig lists the channels that receive run and audit
-// summaries. Webhook URLs are secrets: set them with ${VAR}.
+// summaries. Webhook URLs are secrets: set them with ${VAR} or a secret
+// reference (aws-secrets://, aws-ssm://, vault://).
 type NotificationsConfig struct {
 	Slack      *SlackNotifyConfig      `yaml:"slack,omitempty" json:"slack,omitempty"`
 	Teams      *TeamsNotifyConfig      `yaml:"teams,omitempty" json:"teams,omitempty"`
@@ -107,6 +110,8 @@ func validateNotifications(n *NotificationsConfig, prefix string, errs *Validati
 	httpsURL := func(field, v string) {
 		u, err := url.Parse(strings.TrimSpace(v))
 		switch {
+		case secrets.IsReference(v):
+			// Checked by validateSecretReferences, and again once resolved.
 		case strings.TrimSpace(v) == "":
 			add(field, "is required (use ${VAR} to keep it out of the policy file)", nil)
 		case err != nil || u.Scheme != "https" || u.Host == "":
@@ -125,7 +130,7 @@ func validateNotifications(n *NotificationsConfig, prefix string, errs *Validati
 	if n.GoogleChat != nil {
 		v := strings.TrimSpace(n.GoogleChat.WebhookURL)
 		httpsURL("google_chat.webhook_url", v)
-		if u, err := url.Parse(v); v != "" && err == nil && u.Scheme == "https" && u.Host != "" {
+		if u, err := url.Parse(v); v != "" && !secrets.IsReference(v) && err == nil && u.Scheme == "https" && u.Host != "" {
 			if !strings.EqualFold(u.Host, GoogleChatHost) || !strings.HasPrefix(u.Path, "/v1/spaces/") {
 				add("google_chat.webhook_url", "must be a Google Chat webhook URL (https://"+GoogleChatHost+"/v1/spaces/...)", nil)
 			}

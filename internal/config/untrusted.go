@@ -50,6 +50,13 @@ func (p *UntrustedPolicy) lookup(base EnvLookupFunc) EnvLookupFunc {
 // is ever opened later on.
 func (p *UntrustedPolicy) apply(ctx context.Context, loader *Loader, cfg *PolicyConfig) error {
 	var problems []string
+	cfg.Run.Untrusted = true
+
+	// Secret references would let an event read any secret the operator's
+	// IAM role or Vault identity can read, and send it to GitLab.
+	for _, ref := range cfg.SecretReferences() {
+		problems = append(problems, ref.Field+": secret references are not allowed in event-supplied configurations")
+	}
 
 	// With no token of its own, the client falls back to the operator's
 	// GITLAB_TOKEN (or PRIVATE_TOKEN, OAUTH_TOKEN, CI_JOB_TOKEN), so the

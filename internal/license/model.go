@@ -20,6 +20,11 @@ const FeatureMultiInstance = "platform.multi_instance"
 // Gateway path) and the event-scoped runs it starts (Enterprise).
 const FeatureWebhookReceiver = "runtime.webhook_receiver"
 
+// FeatureExternalSecrets is the feature required to resolve secret
+// references (aws-secrets://, aws-ssm://, vault://) in policy fields
+// (Enterprise).
+const FeatureExternalSecrets = "secrets.external"
+
 // DefaultGracePeriodDays defines the default grace period duration (in days) after license
 // expiration during which warning notices are emitted before hard-blocking execution.
 const DefaultGracePeriodDays = 14

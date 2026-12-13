@@ -2,7 +2,10 @@ package logging
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 )
 
 // Context key types to avoid collisions across packages.
@@ -137,11 +140,61 @@ func (h *ContextHandler) Handle(ctx context.Context, r slog.Record) error {
 			r.AddAttrs(customAttrs...)
 		}
 	}
-	return h.handler.Handle(ctx, r)
+	return h.handler.Handle(ctx, maskRecord(r))
+}
+
+// maskRecord replaces resolved secret values in a record's message and
+// attributes. Values are never logged on purpose; this catches the ones
+// that would otherwise slip into an error message or a URL.
+func maskRecord(r slog.Record) slog.Record {
+	if !secrets.Active() {
+		return r
+	}
+	out := slog.NewRecord(r.Time, r.Level, secrets.Mask(r.Message), r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		out.AddAttrs(maskAttr(a))
+		return true
+	})
+	return out
+}
+
+func maskAttr(a slog.Attr) slog.Attr {
+	v := a.Value.Resolve()
+	switch v.Kind() {
+	case slog.KindString:
+		return slog.String(a.Key, secrets.Mask(v.String()))
+	case slog.KindGroup:
+		attrs := v.Group()
+		masked := make([]any, len(attrs))
+		for i, ga := range attrs {
+			masked[i] = maskAttr(ga)
+		}
+		return slog.Group(a.Key, masked...)
+	case slog.KindAny:
+		if err, ok := v.Any().(error); ok {
+			if m := secrets.Mask(err.Error()); m != err.Error() {
+				return slog.String(a.Key, m)
+			}
+			return a
+		}
+		if st, ok := v.Any().(fmt.Stringer); ok {
+			if m := secrets.Mask(st.String()); m != st.String() {
+				return slog.String(a.Key, m)
+			}
+		}
+	}
+	return slog.Attr{Key: a.Key, Value: v}
 }
 
 // WithAttrs delegates to the underlying handler.
 func (h *ContextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	if secrets.Active() {
+		masked := make([]slog.Attr, len(attrs))
+		for i, a := range attrs {
+			masked[i] = maskAttr(a)
+		}
+		attrs = masked
+	}
 	return &ContextHandler{handler: h.handler.WithAttrs(attrs)}
 }
 

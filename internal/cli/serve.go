@@ -16,6 +16,7 @@ import (
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/notify"
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 	"github.com/divmora/gitlab-fleet-governor/internal/webhook"
 )
 
@@ -107,6 +108,9 @@ func executeServe(ctx context.Context, cmd *cobra.Command, flags serveFlags) err
 	}
 	if err := webhook.CheckLicense(cfg); err != nil {
 		return fmt.Errorf("webhook receiver not licensed: %w", err)
+	}
+	if err := resolvePolicySecrets(ctx, cfg, config.ExtraSecret{Name: webhook.EnvSecret, Value: &secret}); err != nil {
+		return err
 	}
 	dryRun, _ := runMode(cfg)
 	var current atomic.Pointer[config.PolicyConfig]
@@ -256,7 +260,7 @@ func resolveWebhookSecret(file string) (string, error) {
 	if secret == "" {
 		return "", fmt.Errorf("a hook secret is required: set %s or --webhook-secret-file, and use the same value as the GitLab hook's secret token", webhook.EnvSecret)
 	}
-	if len(secret) < 16 {
+	if len(secret) < 16 && !secrets.IsReference(secret) {
 		slog.Warn("Webhook secret is shorter than 16 characters; use a long random value (e.g. openssl rand -hex 32)")
 	}
 	return secret, nil

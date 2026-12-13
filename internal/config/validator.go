@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 )
 
 var (
@@ -68,6 +70,7 @@ func ValidateWithWarnings(cfg *PolicyConfig) ([]ValidationWarning, error) {
 	validateTargets(&cfg.Targets, "targets", &errs)
 	validateInstances(cfg, &errs, &warns)
 	validatePolicies(&cfg.Policies, "policies", &errs, &warns)
+	validateSecretReferences(cfg, &errs, &warns)
 
 	if len(errs) > 0 {
 		return warns, errs
@@ -976,7 +979,7 @@ func validateVariables(vars []VariableConfig, prefix string, errs *ValidationErr
 			}
 		}
 
-		if v.Masked != nil && *v.Masked {
+		if v.Masked != nil && *v.Masked && !secrets.IsReference(v.Value) {
 			if len(v.Value) < 8 {
 				*errs = append(*errs, ValidationError{
 					Field:   varPrefix + ".value",

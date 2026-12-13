@@ -90,6 +90,10 @@ func executeExport(ctx context.Context, cmd *cobra.Command, flags exportFlags) e
 		if err != nil {
 			return fmt.Errorf("failed to load configuration '%s': %w", globalFlags.ConfigPath, err)
 		}
+		applyLicenseFlags(loadedCfg)
+		if err := resolvePolicySecrets(ctx, loadedCfg); err != nil {
+			return err
+		}
 		cfg, err = selectInstance(loadedCfg, flags.Instance)
 		if err != nil {
 			return err

@@ -11,6 +11,9 @@ import (
 
 	"github.com/divmora/gitlab-fleet-governor/internal/cli"
 	lambdapk "github.com/divmora/gitlab-fleet-governor/internal/lambda"
+
+	// Secret reference backends: aws-secrets:// and aws-ssm://.
+	_ "github.com/divmora/gitlab-fleet-governor/internal/secrets/awssecrets"
 )
 
 func main() {

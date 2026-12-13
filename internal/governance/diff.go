@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 )
 
 // FieldDiff captures the difference in a single property or attribute.
@@ -122,10 +124,12 @@ func (b *DiffBuilder) Add(fd *FieldDiff) *DiffBuilder {
 
 // AddField directly creates and appends a FieldDiff.
 func (b *DiffBuilder) AddField(field string, oldVal, newVal any, action ActionType) *DiffBuilder {
+	// Values resolved from secret references never reach diffs, reports
+	// or notifications.
 	b.fields = append(b.fields, FieldDiff{
 		Field:    field,
-		OldValue: oldVal,
-		NewValue: newVal,
+		OldValue: secrets.MaskAny(oldVal),
+		NewValue: secrets.MaskAny(newVal),
 		Action:   action,
 	})
 	return b
@@ -133,7 +137,7 @@ func (b *DiffBuilder) AddField(field string, oldVal, newVal any, action ActionTy
 
 // SetDetails sets optional descriptive context for the diff.
 func (b *DiffBuilder) SetDetails(details string) *DiffBuilder {
-	b.details = details
+	b.details = secrets.Mask(details)
 	return b
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 )
 
 // VariablesReconciler reconciles CI/CD variables and secrets across projects and groups,
@@ -66,7 +67,7 @@ func isSensitiveVariable(key string, masked bool) bool {
 
 // sanitizeValue masks secret values in human-readable diff logs.
 func sanitizeValue(key, val string, masked bool) string {
-	if isSensitiveVariable(key, masked) {
+	if isSensitiveVariable(key, masked) || secrets.IsSecret(val) {
 		return "******"
 	}
 	return val

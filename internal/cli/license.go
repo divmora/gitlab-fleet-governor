@@ -13,6 +13,7 @@ import (
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/license"
+	"github.com/divmora/gitlab-fleet-governor/internal/secrets"
 	"github.com/divmora/gitlab-fleet-governor/pkg/version"
 )
 
@@ -303,6 +304,15 @@ func resolveActiveLicenseToken(ctx context.Context) (string, error) {
 		}
 		cfg, _, err := config.Load(ctx, globalFlags.ConfigPath, config.LoadOptions{})
 		if err == nil && cfg != nil {
+			if secrets.IsReference(cfg.Settings.License.Key) {
+				// Resolve only the licence key, not the rest of the policy.
+				lic := &config.PolicyConfig{}
+				lic.Settings.License = cfg.Settings.License
+				if err := config.ResolveSecrets(ctx, lic, config.SecretOptions{}); err != nil {
+					return "", fmt.Errorf("failed to resolve settings.license.key: %w", err)
+				}
+				cfg.Settings.License = lic.Settings.License
+			}
 			if cfg.Settings.License.Key != "" || cfg.Settings.License.File != "" {
 				return license.ResolveToken(cfg.Settings.License.Key, cfg.Settings.License.File)
 			}

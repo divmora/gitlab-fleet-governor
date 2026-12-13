@@ -50,6 +50,11 @@ type RunContext struct {
 	// GitLab event touched (see the serve command). Discovery and licence
 	// checks still cover the whole fleet the policy targets.
 	Scope *TargetScope
+
+	// Untrusted marks a configuration that came from an untrusted source
+	// (see UntrustedPolicy). ResolveSecrets refuses to resolve its
+	// secret references.
+	Untrusted bool
 }
 
 // TargetScope names the groups and projects a scoped (event-driven) run
@@ -121,7 +126,7 @@ func (p *PolicyConfig) InstanceRuns() ([]InstanceRun, error) {
 			}
 			c.Policies = *merged
 		}
-		c.Run = RunContext{Instance: inst.Name, InstanceCount: len(p.Instances), Scope: p.Run.Scope}
+		c.Run = RunContext{Instance: inst.Name, InstanceCount: len(p.Instances), Scope: p.Run.Scope, Untrusted: p.Run.Untrusted}
 		runs = append(runs, InstanceRun{Name: inst.Name, Config: &c})
 	}
 	return runs, nil
