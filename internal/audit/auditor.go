@@ -393,7 +393,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		}
 		converted := version.Get().IsApacheConverted(evalTime)
 		entitled := func(feature string) bool {
-			return converted || license.AssertFeature(licStatus, feature) == nil
+			return converted || license.AuditDriftEntitled(licStatus, feature)
 		}
 		a.driftSections, driftSkipped = a.policyDriftAud.Sections(a.policyCfg, entitled)
 		for _, sk := range driftSkipped {
