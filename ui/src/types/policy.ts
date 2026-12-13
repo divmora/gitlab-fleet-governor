@@ -7,7 +7,11 @@ export interface GitLabSettings {
   retry_base_delay_ms?: number;
 }
 
+export type AuditFormat = 'xlsx' | 'json' | 'csv' | 'markdown' | 'html' | 'sarif' | 'table';
+
 export interface AuditSettings {
+  format?: AuditFormat;
+  output_file?: string;
   xlsx?: {
     merge_project_cells?: boolean;
   };

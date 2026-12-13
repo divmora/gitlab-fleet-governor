@@ -77,7 +77,7 @@ Managing security baselines, branch protections, push rules, and compliance stan
 - 🧭 **Policy Drift Audit**: `audit` compares live settings with every policy section, using the same read-only plan as `run`. It reports each difference (with secrets redacted) and records a `PASS` per project and section as evidence that the control held.
 - 📑 **Multi-Sheet Excel (.xlsx) & Headless SMTP Dispatch**: Generates executive workbooks with auto-filtered sheets and frozen headers, a project on every row so sheets sort and filter cleanly (merging is opt-in), and semantic color badges, with optional direct TLS / STARTTLS email delivery.
 - ☁️ **Dual Runtime & AWS Lambda**: Auto-detects `AWS_LAMBDA_FUNCTION_NAME` and handles EventBridge cron, S3 Put Object, and direct JSON events.
-- 📊 **Multi-Format Summary Reports**: ASCII terminal tables, structured JSON, CSV, and Markdown audit reports.
+- 📊 **Multi-Format Summary Reports**: ASCII terminal tables, structured JSON, CSV, and Markdown audit reports, plus SARIF 2.1.0 audit output for GitHub and GitLab code scanning.
 
 ---
 
@@ -202,6 +202,9 @@ gitlab-fleet-governor audit -c policies/enterprise.yaml -o fleet-audit.xlsx --co
 
 # Run specific modules and export to structured JSON
 gitlab-fleet-governor audit -c policies/enterprise.yaml --modules=user_access,protected_branches --format=json -o audit.json
+
+# SARIF 2.1.0 for GitHub code scanning or GitLab's artifacts:reports:sarif (Enterprise / Audit Edition)
+gitlab-fleet-governor audit -c policies/enterprise.yaml -o fleet-audit.sarif
 
 # Audit fleet and automatically email the .xlsx report via SMTP
 gitlab-fleet-governor audit -c policies/enterprise.yaml -o fleet-audit.xlsx \

@@ -802,6 +802,7 @@ func TestTierFeatures_CommunityZeroCheckAndCommercialEnforcement(t *testing.T) {
 		"governance.compliance_frameworks",
 		"audit.run",
 		"audit.export.xlsx",
+		"audit.export.sarif",
 		"audit.smtp",
 		"audit.*",
 		"runtime.lambda",
@@ -1264,4 +1265,40 @@ func TestSecuritySettingsFeaturesArePro(t *testing.T) {
 			t.Fatalf("%s must not be a community feature", feature)
 		}
 	}
+}
+
+// SARIF export (#179) is an audit feature: a key that grants audit.* (the
+// Audit Edition) or the Enterprise plan unlocks it, and Pro does not.
+func TestAuditExportSARIFEntitlement(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	sign := func(plan string, features []string) string {
+		payload, err := json.Marshal(liblicense.Claims{
+			ID: "lic_sarif_" + plan, Product: "gitlab-fleet-governor", Plan: plan, Features: features,
+			Customer: liblicense.Customer{Name: "SARIF Corp"},
+			IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
+			Limits: map[string]int64{"max_projects": 500},
+		})
+		require.NoError(t, err)
+		unsigned := liblicense.EncodeToken(payload, nil)
+		return liblicense.EncodeToken(payload, ed25519.Sign(priv, []byte(unsigned[:len(unsigned)-1])))
+	}
+	enforce := func(token string) error {
+		_, err := license.Enforce(license.EnforcementOptions{
+			DiscoveredProjects: 50,
+			LicenseKey:         token,
+			PublicKey:          pub,
+			RequiredFeatures:   []string{"audit.run", "audit.export.sarif"},
+		})
+		return err
+	}
+
+	assert.Equal(t, "enterprise", license.RequiredTierForFeature("audit.export.sarif"))
+	assert.NoError(t, enforce(sign("enterprise", nil)))
+	assert.NoError(t, enforce(sign("pro", []string{"audit.*"})), "an audit.* grant covers SARIF export")
+	assert.NoError(t, enforce(sign("pro", []string{"audit.run", "audit.export.sarif"})))
+	err = enforce(sign("pro", []string{"audit.run", "audit.export.xlsx"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "audit.export.sarif")
+	require.Error(t, enforce(sign("pro", nil)))
 }
