@@ -1267,6 +1267,61 @@ func TestSecuritySettingsFeaturesArePro(t *testing.T) {
 	}
 }
 
+func tierStatus(plan string, features ...string) *license.ValidationStatus {
+	claims := &license.Claims{Plan: plan, Features: features}
+	claims.SetTierFeatures(license.DefaultTierFeatures)
+	return &license.ValidationStatus{Valid: true, Claims: claims}
+}
+
+func TestAuditPlanEntitlements(t *testing.T) {
+	st := tierStatus(license.PlanAudit)
+	for _, f := range []string{"audit.run", "audit.export.xlsx", "audit.smtp", "report.json"} {
+		if err := license.AssertFeature(st, f); err != nil {
+			t.Fatalf("audit plan should entitle %s: %v", f, err)
+		}
+	}
+	for _, f := range []string{"governance.approval_rules", "governance.runners", "notify.slack", "runtime.lambda", license.FeatureMultiInstance, "governance.compliance_frameworks"} {
+		if err := license.AssertFeature(st, f); err == nil {
+			t.Fatalf("audit plan must not entitle %s", f)
+		}
+	}
+	// Read-only drift checks of Pro sections are allowed without the governance feature.
+	if !license.AuditDriftEntitled(st, "governance.approval_rules") {
+		t.Fatal("audit plan should check approval_rules drift")
+	}
+	// A Pro licence has no audit.* and so no drift-only entitlement beyond its own features.
+	pro := tierStatus(license.PlanPro)
+	if license.AuditDriftEntitled(pro, "governance.compliance_frameworks") {
+		t.Fatal("pro plan must not check compliance_frameworks drift")
+	}
+	if !license.AuditDriftEntitled(pro, "governance.runners") {
+		t.Fatal("pro plan should check runners drift")
+	}
+}
+
+func TestTrialPlanEntitlesEverything(t *testing.T) {
+	st := tierStatus(license.PlanTrial)
+	for _, f := range []string{"audit.run", "audit.smtp", "runtime.lambda", "governance.compliance_frameworks", license.FeatureMultiInstance, "notify.teams"} {
+		if err := license.AssertFeature(st, f); err != nil {
+			t.Fatalf("trial plan should entitle %s: %v", f, err)
+		}
+	}
+}
+
+func TestUnknownPlanFallsBackToExplicitFeatures(t *testing.T) {
+	// Audit Edition keys also carry audit.* explicitly, so releases without the
+	// audit tier still honour them.
+	claims := &license.Claims{Plan: "audit-legacy", Features: []string{"audit.*"}}
+	claims.SetTierFeatures(license.DefaultTierFeatures)
+	st := &license.ValidationStatus{Valid: true, Claims: claims}
+	if err := license.AssertFeature(st, "audit.export.xlsx"); err != nil {
+		t.Fatalf("explicit audit.* should entitle audit.export.xlsx: %v", err)
+	}
+	if err := license.AssertFeature(st, "governance.runners"); err == nil {
+		t.Fatal("explicit audit.* must not entitle governance.runners")
+	}
+}
+
 // SARIF export (#179) is an audit feature: a key that grants audit.* (the
 // Audit Edition) or the Enterprise plan unlocks it, and Pro does not.
 func TestAuditExportSARIFEntitlement(t *testing.T) {
@@ -1295,6 +1350,8 @@ func TestAuditExportSARIFEntitlement(t *testing.T) {
 
 	assert.Equal(t, "enterprise", license.RequiredTierForFeature("audit.export.sarif"))
 	assert.NoError(t, enforce(sign("enterprise", nil)))
+	assert.NoError(t, enforce(sign(license.PlanAudit, nil)), "the Audit Edition plan covers SARIF export")
+	assert.NoError(t, enforce(sign(license.PlanTrial, nil)))
 	assert.NoError(t, enforce(sign("pro", []string{"audit.*"})), "an audit.* grant covers SARIF export")
 	assert.NoError(t, enforce(sign("pro", []string{"audit.run", "audit.export.sarif"})))
 	err = enforce(sign("pro", []string{"audit.run", "audit.export.xlsx"}))

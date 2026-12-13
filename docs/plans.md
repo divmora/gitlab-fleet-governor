@@ -56,6 +56,8 @@ flowchart LR
 | **Free Community Tier** | Developers, Open Source, Small Teams | Up to 25 Projects | Unencumbered daily repo hygiene & simulation |
 | **Pro Plan** | Engineering Teams, Tech Leads, Growing Startups | Custom / Quota-based | CI/CD automation, MR reviews, webhooks, runners |
 | **Enterprise Plan** | Enterprise SecOps, CISO, GRC Teams | Unlimited Fleets | Full compliance audit, executive Excel, SMTP, Lambda |
+| **Audit Edition** (plan `audit`) | Teams preparing for an external audit | Licensed quota (typically 500 Projects), time-limited | Compliance audit suite and its reports only |
+| **Trial** (plan `trial`) | Evaluations and proofs of concept | Licensed quota, time-limited | Every Enterprise feature for the trial term |
 
 ---
 
@@ -95,6 +97,11 @@ The following table details feature availability and runtime verification mechan
 | **All Future Modules** | `*` | ❌ | ❌ | ✅ Included | Wildcard entitlement |
 | **Fleet Scale** | `max_projects` | $\le$ 25 Projects | Custom Quota | Unlimited | Enforced against `discovered_projects` |
 | **Dry-Run Preview** | `run --dry-run` / `merge --dry-run` | ✅ Free | ✅ Free | ✅ Free | Previews changes free under BSL Additional Use Grant (a). `audit` and notifications are production use and are licensed as such in every mode. |
+
+### Audit Edition and Trial Keys
+
+- **Audit Edition (`audit`)** entitles `audit.*` (the audit suite, including `audit.export.xlsx`, `audit.export.sarif` and `audit.smtp`) and `report.*`. It does not entitle any mutating Pro or Enterprise governance feature, notifications, `runtime.lambda` or `platform.multi_instance`. The `policy_drift` audit still checks every configured policy section, because `audit.*` covers the read-only `audit.drift.<feature>` entitlement for each section. Audit Edition keys also carry `audit.*` as an explicit feature, so releases that predate the `audit` plan honour them.
+- **Trial (`trial`)** entitles every feature (`*`), like Enterprise, within the key's project quota and term.
 
 ---
 
