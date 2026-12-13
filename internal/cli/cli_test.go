@@ -446,6 +446,14 @@ targets:
 		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--dry-run", "-o", xlsxOut)
 		require.ErrorContains(t, err, "audit.export.xlsx", "--dry-run doesn't exempt an audit")
 
+		// SARIF needs audit.export.sarif (#179), by flag, extension or
+		// settings.audit.format.
+		sarifOut := filepath.Join(tempDir, "audit.sarif")
+		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--format=sarif", "-o", filepath.Join(tempDir, "x.json"))
+		require.ErrorContains(t, err, "audit.export.sarif")
+		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "-o", sarifOut)
+		require.ErrorContains(t, err, "audit.export.sarif")
+
 		license.SetVerificationPublicKey(testutil.GetTestPublicKey())
 		defer license.ResetVerificationPublicKey()
 		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--license-key="+testutil.CLITestToken, "-o", xlsxOut)
@@ -455,6 +463,32 @@ targets:
 		// 5. Module Filtering
 		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--modules=user_access", "--format=json", "-o", filepath.Join(tempDir, "user_access.json"))
 		require.NoError(t, err)
+
+		// 6. SARIF (#179)
+		// A Maintainer without an expiry date gives the SARIF run a result.
+		server.State().AddProjectMember(proj.ID, &gitlab.ProjectMember{
+			ID:          2,
+			Username:    "ops-admin",
+			AccessLevel: gitlab.MaintainerPermissions,
+		})
+		// The violation fails the command, after the report is written.
+		_, _, err = executeCommand(ctx, "audit", "-c", configFile, "--license-key="+testutil.CLITestToken, "-o", sarifOut)
+		require.ErrorContains(t, err, "security violations")
+		sarifBytes, err := os.ReadFile(sarifOut)
+		require.NoError(t, err)
+		assert.Contains(t, string(sarifBytes), `"version": "2.1.0"`)
+		assert.Contains(t, string(sarifBytes), `"uri": "compliance/audit-project/members/ops-admin"`)
+		assert.Contains(t, string(sarifBytes), `"ruleId": "user_access/indefinite_maintainer_access"`)
+
+		settingsCfg := filepath.Join(tempDir, "audit_sarif_config.yaml")
+		settingsOut := filepath.Join(tempDir, "from-settings.out")
+		require.NoError(t, os.WriteFile(settingsCfg, []byte(strings.Replace(configYAML, "settings:\n",
+			"settings:\n  audit:\n    format: sarif\n    output_file: \""+settingsOut+"\"\n", 1)), 0600))
+		_, _, err = executeCommand(ctx, "audit", "-c", settingsCfg, "--license-key="+testutil.CLITestToken)
+		require.ErrorContains(t, err, "security violations")
+		settingsBytes, err := os.ReadFile(settingsOut)
+		require.NoError(t, err)
+		assert.Contains(t, string(settingsBytes), `"$schema": "https://json.schemastore.org/sarif-2.1.0.json"`)
 	})
 }
 

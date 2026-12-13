@@ -71,8 +71,8 @@ This document serves as the **living product roadmap** for GitLab Fleet Governor
 
 ## 5. Compliance, Audit Trails & Standards
 
-- [ ] **SARIF & CycloneDX Compliance Export**
-  - Add `--report-format sarif` to output non-compliance findings (e.g., over-privileged maintainers, missing branch protections, unmasked secrets) in OASIS SARIF format for ingestion into GitLab Security Dashboards and GitHub Advanced Security.
+- [ ] **CycloneDX Compliance Export**
+  - Export fleet compliance evidence in CycloneDX format. (SARIF audit output shipped with `audit --format sarif`.)
 
 - [ ] **Open Policy Agent (OPA) / Rego Constraint Engine**
   - Embed an in-process OPA/Rego evaluation engine allowing security and platform teams to author expressive, fine-grained declarative governance rules against GitLab fleet state graphs.

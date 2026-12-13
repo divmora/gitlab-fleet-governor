@@ -271,7 +271,31 @@ Reports can be exported to multiple formats via `--format` or file extension det
 - `--format csv`: Tabular CSV output for spreadsheets and SIEM pipelines.
 - `--format markdown`: GitHub-flavored Markdown table with severity badges.
 - `--format html`: Standalone HTML report with responsive styling and metric cards.
+- `--format sarif`: SARIF 2.1.0 for GitHub code scanning and GitLab security reports (`audit.export.sarif`). See below.
 - `--format table`: Colored terminal table.
+
+The format can also come from `settings.audit.format`, and the path from `settings.audit.output_file`; flags win. A file ending in `.sarif` or `.sarif.json` is written as SARIF.
+
+### SARIF Output
+`--format sarif` (or `-o audit.sarif`) writes one SARIF 2.1.0 run. It needs the `audit.export.sarif` feature, which the Enterprise plan and any licence granting `audit.*` (the Audit Edition) include.
+
+- **Rules:** one rule per check, with the id `<module>/<finding type>`, for example `user_access/indefinite_maintainer_access`, `repository_files/missing_file` or `policy_drift/push_rules`. Modules whose findings list several problems (protected branches, environments and tags, deploy keys and tokens, group settings) have one rule each, such as `protected_branches/branch_protection`. Each rule has a description, help text and a `security-severity` set from the most severe result of that rule.
+- **Results:** one result per finding, without `PASS` findings and checks that don't apply (CI/CD disabled). `CRITICAL` and `HIGH` map to `error`, `MEDIUM` to `warning`, `LOW` and `INFO` to `note`. `rank` keeps the exact severity (95 critical, 80 high, 55 medium, 25 low, 5 info), which GitLab reads first. The message ends with the remediation. `properties` holds the severity, `original_severity` and `severity_adjustment` when the severity was lowered for an archived or inactive project, the web URL and finding details.
+- **Locations:** findings are about projects and groups, not lines of code, so the location is a path under the GitLab instance: the project or group path, then the entity, for example `fintech/payments-api/members/bob` or `fintech/payments-api/protected_branches/release%2F%2A`. The uri is relative to `uriBaseId` `GITLAB` (`GITLAB_<INSTANCE>` in a multi-instance audit), which `originalUriBaseIds` resolves to the instance web root. Every result has a line-1 region and a `partialFingerprints.primaryLocationLineHash`, so code scanning tracks the same finding across runs.
+- **Incomplete audits:** each entry in `audit_errors` becomes an `error` tool execution notification, and `executionSuccessful` is false. Policy sections that `policy_drift` did not check become configuration notifications.
+
+Upload to GitHub with `github/codeql-action/upload-sarif`, or to GitLab (Ultimate) as `artifacts: reports: sarif:`. GitLab ingests the report only when the job succeeds, and `audit` exits non-zero when it finds critical or high violations, so end the script with `|| true` or keep the exit code in a variable:
+
+```yaml
+fleet-audit:
+  script:
+    - gitlab-fleet-governor audit -c policy.yaml -o gl-fleet-audit.sarif || echo "audit found violations"
+  artifacts:
+    reports:
+      sarif: gl-fleet-audit.sarif
+```
+
+GitHub and GitLab show the paths as files even though they are not in the repository, so the results open in the alert list rather than in a source file.
 
 ### Headless SMTP Email Dispatcher
 Audit reports can be dispatched automatically to compliance officers, auditors, or distribution lists:

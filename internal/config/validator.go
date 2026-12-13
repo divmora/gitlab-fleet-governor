@@ -162,6 +162,18 @@ func validateSettings(s *SettingsConfig, prefix string, errs *ValidationErrors) 
 		}
 	}
 
+	if s.Audit.Format != "" {
+		switch strings.ToLower(strings.TrimSpace(s.Audit.Format)) {
+		case "xlsx", "json", "csv", "markdown", "html", "sarif", "table":
+		default:
+			*errs = append(*errs, ValidationError{
+				Field:   prefix + ".audit.format",
+				Message: fmt.Sprintf("invalid audit format '%s' (must be xlsx, json, csv, markdown, html, sarif or table)", s.Audit.Format),
+				Value:   s.Audit.Format,
+			})
+		}
+	}
+
 	for i, p := range s.Audit.ProtectedEnvironments.ExcludePatterns {
 		if strings.TrimSpace(p) == "" {
 			*errs = append(*errs, ValidationError{
