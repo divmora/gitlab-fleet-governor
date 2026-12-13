@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -731,5 +732,121 @@ func TestAuditSMTPPortFromEnv(t *testing.T) {
 	cmd := newAuditCmd()
 	if got := cmd.Flags().Lookup("smtp-port").DefValue; got != "2525" {
 		t.Fatalf("smtp-port default = %s, want 2525", got)
+	}
+}
+
+func TestServeCommand_Preflight(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("GLFG_WEBHOOK_SECRET", "")
+
+	_, _, err := executeCommand(ctx, "serve", "-c", "-")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "stdin")
+
+	_, _, err = executeCommand(ctx, "serve", "-c", "policy.yaml")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "hook secret is required")
+
+	t.Setenv("GLFG_WEBHOOK_SECRET", "0123456789abcdef0123")
+	_, _, err = executeCommand(ctx, "serve", "-c", "policy.yaml", "--events", "merge_request")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported webhook event")
+
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "policy.yaml")
+	require.NoError(t, os.WriteFile(policy, []byte("version: v1\nsettings:\n  gitlab:\n    token: x\ntargets:\n  group_selector:\n    group_paths_include: [acme]\n"), 0o600))
+	t.Setenv("DIVMORA_LICENSE_KEY", "")
+	t.Setenv("DIVMORA_LICENSE_FILE", "")
+	t.Setenv("HOME", dir)
+	_, _, err = executeCommand(ctx, "serve", "-c", policy, "--license-key=")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "runtime.webhook_receiver")
+}
+
+func TestServeCommand_ReconcilesEventProjectOnly(t *testing.T) {
+	license.SetVerificationPublicKey(testutil.GetTestPublicKey())
+	defer license.ResetVerificationPublicKey()
+
+	gl := mockserver.NewMockGitLabServer()
+	gl.Seed()
+	defer gl.Close()
+
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "policy.yaml")
+	require.NoError(t, os.WriteFile(policy, []byte(fmt.Sprintf(`
+settings:
+  dry_run: false
+  concurrency: 2
+  gitlab:
+    base_url: "%s"
+    token: "mock-token"
+targets:
+  group_selector:
+    group_ids_include: [10]
+    recursive: true
+policies:
+  push_rules:
+    commit_message_regex: "^WEBHOOK-TEST"
+`, gl.BaseURL())), 0o600))
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+
+	const secret = "serve-test-secret-0123456789"
+	t.Setenv("GLFG_WEBHOOK_SECRET", secret)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := executeCommand(ctx, "serve", "-c", policy, "--listen", addr,
+			"--debounce", "20ms", "--license-key="+testutil.CLITestToken)
+		done <- err
+	}()
+
+	base := "http://" + addr
+	require.Eventually(t, func() bool {
+		resp, err := http.Get(base + "/readyz")
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	}, 5*time.Second, 20*time.Millisecond)
+
+	req, err := http.NewRequest(http.MethodPost, base+"/hooks/gitlab",
+		strings.NewReader(`{"event_name":"project_create","project_id":101,"path_with_namespace":"platform/fleet-governor"}`))
+	require.NoError(t, err)
+	req.Header.Set("X-Gitlab-Event", "System Hook")
+	req.Header.Set("X-Gitlab-Token", secret)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, http.StatusAccepted, resp.StatusCode)
+
+	require.Eventually(t, func() bool {
+		resp, err := http.Get(base + "/metrics")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		return strings.Contains(buf.String(), `glfg_webhook_runs_total{instance="",status="success"} 1`)
+	}, 10*time.Second, 50*time.Millisecond)
+
+	rule, ok := gl.State().GetProjectPushRule(101)
+	require.True(t, ok, "event project should get a push rule")
+	assert.Equal(t, "^WEBHOOK-TEST", rule.CommitMessageRegex)
+	if other, ok := gl.State().GetProjectPushRule(102); ok {
+		assert.NotEqual(t, "^WEBHOOK-TEST", other.CommitMessageRegex, "project outside the event scope must not be reconciled")
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not shut down")
 	}
 }

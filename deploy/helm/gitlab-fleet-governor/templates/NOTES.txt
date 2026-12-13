@@ -10,6 +10,20 @@ Scheduled jobs:
 {{- end }}
 {{- end }}
 
+{{- if .Values.webhook.enabled }}
+
+Webhook receiver: Deployment {{ include "gfg.webhook.fullname" . }}{{ if eq (toString .Values.webhook.dryRun) "true" }} [dry-run]{{ else if eq (toString .Values.webhook.dryRun) "false" }} [APPLIES CHANGES]{{ end }}
+{{- if .Values.webhook.ingress.enabled }}
+{{- range .Values.webhook.ingress.hosts }}
+  Hook URL: http{{ if $.Values.webhook.ingress.tls }}s{{ end }}://{{ .host }}/hooks/gitlab
+{{- end }}
+{{- else }}
+  Hook URL (in cluster): http://{{ include "gfg.webhook.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.webhook.service.port }}/hooks/gitlab
+{{- end }}
+  In GitLab, add a system hook (Admin > System hooks) or group/project webhooks with
+  this URL and the secret token from GLFG_WEBHOOK_SECRET. Requires an Enterprise licence.
+{{- end }}
+
 Policy source: {{ if .Values.policy.s3Uri }}{{ .Values.policy.s3Uri }}{{ else }}ConfigMap {{ include "gfg.policyConfigMapName" . }}{{ end }}
 Credentials:   Secret {{ include "gfg.secretName" . }}
 

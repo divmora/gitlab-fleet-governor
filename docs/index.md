@@ -67,6 +67,7 @@ flowchart TD
 - [Subscription Plans & Feature Matrix](plans.md): Free Community Tier, Pro, and Enterprise feature entitlements.
 - [Configuration Guide](configuration.md): Complete reference for policy YAML/JSON schemas.
 - [Operations Guide](operations.md): In-depth mechanics of all 13 governance reconcilers and the Security Audit Suite.
+- [Real-Time Webhook Receiver](webhooks.md): Reconcile projects and groups seconds after GitLab system hooks and webhooks report a change.
 - [AWS Lambda Deployment](lambda.md): Serverless cron and event-driven automation.
 - [CI/CD Integration](ci-cd.md): Automated governance in GitLab CI and GitHub Actions.
 - [Network & License Connectivity](network.md): Outbound connections, CRL mirrors, proxies and air-gapped installs.

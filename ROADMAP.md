@@ -55,10 +55,6 @@ This document serves as the **living product roadmap** for GitLab Fleet Governor
 
 ## 3. Real-Time Event-Driven Automation
 
-- [ ] **GitLab System Hook & Webhook Receiver Daemon**
-  - Add an event-driven HTTP server daemon / AWS Lambda endpoint listening for GitLab System Hooks (`project_create`, `project_transfer`, `group_create`, `user_add_to_team`).
-  - Trigger instantaneous incremental drift reconciliation within seconds of entity creation or mutation, eliminating drift latency between scheduled runs.
-
 - [ ] **Notification & Alert Dispatcher (Slack / Teams / SNS)**
   - Add native notification dispatchers to publish real-time drift alerts, reconciliation summaries, and compliance violation notices directly to Slack Incoming Webhooks, Microsoft Teams, or AWS SNS topics.
 

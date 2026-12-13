@@ -238,6 +238,13 @@ Prints the effective policy for each GitLab instance after defaults, inheritance
 gitlab-fleet-governor config render -c policies/enterprise.yaml --instance self-managed
 ```
 
+#### `serve`
+Runs the real-time webhook receiver (Enterprise): GitLab system hooks and webhooks for new, transferred or renamed projects, membership changes and new groups trigger a run that reconciles only the affected project or group. See [Real-Time Webhook Receiver](docs/webhooks.md).
+```bash
+export GLFG_WEBHOOK_SECRET="$(openssl rand -hex 32)"   # also the GitLab hook's secret token
+gitlab-fleet-governor serve -c policy.yaml --dry-run=false
+```
+
 #### `lambda`
 Emulates local AWS Lambda invocation with a JSON event payload:
 ```bash
@@ -321,6 +328,7 @@ Ready-to-use deployment manifests and cloud infrastructure templates are availab
 
 - **[Kubernetes CronJobs](./deploy/kubernetes/)**: Automated compliance audit (`cronjob-audit.yaml`) and governance enforcement (`cronjob-enforce.yaml`) CronJobs with non-root security hardening, read-only root filesystem, ConfigMap mounts, and Kustomize integration.
 - **[Kubernetes Operator](./docs/operator.md)**: `GitLabFleetPolicy` custom resources (`governor.divmora.com/v1alpha1`) managed by a thin operator in the Helm chart (`operator.enabled=true`). Each policy is validated, scheduled as its own CronJob, and reports projects in scope, drift and license status in `kubectl get gfp`.
+- **[Real-Time Webhook Receiver](./docs/webhooks.md)**: `serve` (or the Helm chart's `webhook.enabled=true`) receives GitLab system hooks and webhooks and reconciles the affected project or group within seconds.
 - **[AWS Lambda Serverless (CloudFormation)](./deploy/cloudformation/)**: Production CloudFormation template (`lambda.yaml`) for serverless execution triggered by EventBridge cron schedules or S3 policy uploads.
 - **[AWS ECS Fargate Scheduled Tasks (CloudFormation)](./deploy/cloudformation/)**: Production CloudFormation template (`ecs-fargate.yaml`) for scheduled container tasks on Fargate for large enterprise fleets (>1,000 repositories) where scans require more than Lambda's 15-minute limit.
 
@@ -332,6 +340,7 @@ GitLab Fleet Governor auto-detects AWS Lambda when `AWS_LAMBDA_FUNCTION_NAME` is
 - **EventBridge Scheduled Cron**: Run periodic audits every hour.
 - **S3 Put Object Triggers**: Reactively enforce policies whenever a policy YAML is uploaded to S3.
 - **Direct JSON Invocations**: Execute ad-hoc targeted scans.
+- **GitLab System Hooks & Webhooks** (API Gateway, Enterprise): Reconcile the project or group an event touched. See [Real-Time Webhook Receiver](docs/webhooks.md#aws-lambda-api-gateway).
 
 See [AWS Lambda Guide](https://divmora.github.io/gitlab-fleet-governor/lambda/) for deployment details.
 
@@ -447,7 +456,7 @@ For commercial inquiries and enterprise licensing, please contact **[licensing@d
 |---|---|---|---|
 | **Free Community** | Up to 25 Projects | Push rules, protected branches, project settings, CI/CD variables, member audit | **Zero cost (BSL 1.1)** |
 | **Pro** | Extended Fleet Quotas | Everything in Community + **MR approval rules**, **MR target branch rules**, runners, webhooks, pipeline retention | Active commercial license |
-| **Enterprise** | Unlimited Scale | Everything in Pro + **Compliance & Security Audit Suite** (.xlsx + SMTP dispatch), compliance frameworks, AWS Lambda runtime | Active commercial license |
+| **Enterprise** | Unlimited Scale | Everything in Pro + **Compliance & Security Audit Suite** (.xlsx + SMTP dispatch), compliance frameworks, AWS Lambda runtime, real-time webhook receiver | Active commercial license |
 
 > [!TIP]
 > **Simulation Before Mutation**: Previewing changes with `run --dry-run` (or `settings.dry_run: true`) is free across all tiers and fleet sizes without a licence key. `audit` and notifications are production use: they are licensed the same way whether or not dry-run is set, because an audit reads exactly the same data either way. A revoked or invalid licence key always fails.

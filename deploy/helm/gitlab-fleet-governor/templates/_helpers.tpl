@@ -116,7 +116,7 @@ app.kubernetes.io/part-of: fleet-governance
 
 {{/* Fail early on inconsistent values. */}}
 {{- define "gfg.validate" -}}
-{{- if include "gfg.cronJobsEnabled" . }}
+{{- if include "gfg.governorEnabled" . }}
 {{- if and (not .Values.secret.create) (not .Values.secret.existingSecret) }}
 {{- fail "secret.create=false requires secret.existingSecret" }}
 {{- end }}
@@ -124,7 +124,13 @@ app.kubernetes.io/part-of: fleet-governance
 {{- fail "set secret.gitlabToken, or point secret.existingSecret at a Secret holding GITLAB_TOKEN" }}
 {{- end }}
 {{- else if not .Values.operator.enabled }}
-{{- fail "nothing to install: enable a job under cronJobs or set operator.enabled=true" }}
+{{- fail "nothing to install: enable a job under cronJobs, set webhook.enabled=true or set operator.enabled=true" }}
+{{- end }}
+{{- if and .Values.webhook.enabled .Values.secret.create (not .Values.secret.existingSecret) (not .Values.secret.webhookSecret) }}
+{{- fail "webhook.enabled=true needs secret.webhookSecret (the GitLab hook's secret token), or secret.existingSecret holding GLFG_WEBHOOK_SECRET" }}
+{{- end }}
+{{- if and .Values.webhook.enabled .Values.webhook.ingress.enabled (not .Values.webhook.ingress.hosts) }}
+{{- fail "webhook.ingress.enabled=true needs at least one entry in webhook.ingress.hosts" }}
 {{- end }}
 {{- if and .Values.policy.s3Uri (not (hasPrefix "s3://" .Values.policy.s3Uri)) }}
 {{- fail "policy.s3Uri must start with s3://" }}
@@ -135,6 +141,21 @@ app.kubernetes.io/part-of: fleet-governance
 {{/* True when at least one CronJob from cronJobs is enabled. */}}
 {{- define "gfg.cronJobsEnabled" -}}
 {{- range $name, $job := .Values.cronJobs }}{{ if and $job $job.enabled }}true{{ end }}{{ end }}
+{{- end }}
+
+{{/* True when the chart runs the governor itself (CronJobs or the webhook receiver), which needs the Secret and policy. */}}
+{{- define "gfg.governorEnabled" -}}
+{{- if or (include "gfg.cronJobsEnabled" .) .Values.webhook.enabled }}true{{ end }}
+{{- end }}
+
+{{/* Webhook receiver resource names. */}}
+{{- define "gfg.webhook.fullname" -}}
+{{- printf "%s-webhook" (include "gfg.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "gfg.webhook.selectorLabels" -}}
+{{ include "gfg.selectorLabels" . }}
+app.kubernetes.io/component: webhook
 {{- end }}
 
 {{/* Operator resource names. */}}

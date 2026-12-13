@@ -15,6 +15,7 @@ const (
 	EventTypeEventBridgeSchedule EventType = "EVENTBRIDGE_SCHEDULED"
 	EventTypeS3Put               EventType = "S3_OBJECT_CREATED"
 	EventTypeAPIGateway          EventType = "API_GATEWAY_PROXY"
+	EventTypeGitLabWebhook       EventType = "GITLAB_WEBHOOK"
 	EventTypeUnknown             EventType = "UNKNOWN"
 )
 
@@ -92,11 +93,12 @@ type DirectInvocationPayload struct {
 
 // APIGatewayProxyRequest represents an API Gateway HTTP/REST proxy request.
 type APIGatewayProxyRequest struct {
-	HTTPMethod string            `json:"httpMethod"`
-	Path       string            `json:"path"`
-	Headers    map[string]string `json:"headers"`
-	Body       string            `json:"body"`
-	IsBase64   bool              `json:"isBase64Encoded"`
+	HTTPMethod            string            `json:"httpMethod"`
+	Path                  string            `json:"path"`
+	Headers               map[string]string `json:"headers"`
+	QueryStringParameters map[string]string `json:"queryStringParameters,omitempty"`
+	Body                  string            `json:"body"`
+	IsBase64              bool              `json:"isBase64Encoded"`
 }
 
 // APIGatewayProxyResponse represents an API Gateway HTTP/REST proxy response.

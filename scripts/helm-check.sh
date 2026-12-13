@@ -37,6 +37,11 @@ if helm template ci "$CHART" --set cronJobs.audit.enabled=false --set cronJobs.e
   exit 1
 fi
 
+if helm template ci "$CHART" -f "$CHART/ci/webhook-values.yaml" --set secret.webhookSecret= > /dev/null 2>&1; then
+  echo "expected webhook.enabled without secret.webhookSecret to fail" >&2
+  exit 1
+fi
+
 # kubeconform has no schema for CustomResourceDefinition, so the ci/ values
 # files set operator.crds.install=false and the CRD is checked here (the
 # operator's envtest loads the same file into a real API server).

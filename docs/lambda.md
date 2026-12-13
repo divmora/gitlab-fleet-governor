@@ -14,13 +14,14 @@ The application inspects the environment at startup:
 
 ## Supported Event Triggers
 
-The Lambda handler processes three trigger patterns:
+The Lambda handler processes four trigger patterns:
 
 ```mermaid
 flowchart LR
     EB[EventBridge Scheduled Rule<br/>e.g. rate 1 hour] --> Lambda[GitLab Fleet Governor<br/>AWS Lambda Handler]
     S3[S3 Put Object Event<br/>New policy.yaml uploaded] --> Lambda
     Direct[Direct Invocations / API Gateway<br/>JSON Payload] --> Lambda
+    Hook[GitLab System Hook / Webhook<br/>via API Gateway] --> Lambda
     
     Lambda --> S3Cfg[Fetch S3 Policy / Secrets]
     Lambda --> GL[(GitLab Fleet API)]
@@ -95,6 +96,10 @@ Pass inline policy configurations or target overrides directly to the Lambda fun
 ```
 
 `config_s3_uri` must be an `s3://bucket/key` URI. Local paths, `file://` URIs and `-` (stdin) are rejected, so an invocation payload can't make the function read files from its own filesystem.
+
+### 4. GitLab System Hooks and Webhooks (API Gateway)
+
+An API Gateway request that carries an `X-Gitlab-Event` header is handled as a GitLab event (Enterprise, feature `runtime.webhook_receiver`). The `X-Gitlab-Token` header must match `GLFG_WEBHOOK_SECRET` from the function's environment, the policy is the function's own `CONFIG_*` configuration, and the run reconciles only the project or group the event touched. The response's `event_type` is `GITLAB_WEBHOOK`; events that need no run return `"status": "IGNORED"`. See [Real-Time Webhook Receiver](webhooks.md#aws-lambda-api-gateway) for the supported events and timeouts.
 
 ### Event-supplied configs are sanitised
 

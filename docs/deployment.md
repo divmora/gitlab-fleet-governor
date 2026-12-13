@@ -83,6 +83,10 @@ The enforce job runs with `--dry-run=true` until you set `cronJobs.enforce.dryRu
 
 Set `operator.enabled=true` in the chart to manage fleets as `GitLabFleetPolicy` resources instead of (or next to) the chart's CronJobs. The operator validates each policy, keeps a CronJob per policy, and writes every run's result (projects in scope, drift, license) into the resource's status. See [Kubernetes Operator](operator.md).
 
+### Real-Time Webhook Receiver
+
+Set `webhook.enabled=true` in the chart to run `serve`, which receives GitLab system hooks and webhooks and reconciles each affected project or group within seconds (Enterprise). Keep a CronJob for full-fleet drift checks. See [Real-Time Webhook Receiver](webhooks.md).
+
 ### Manual Trigger
 
 ```bash

@@ -15,6 +15,11 @@ const FreeTierMaxProjects = 25
 // one GitLab instance in a single run (Enterprise).
 const FeatureMultiInstance = "platform.multi_instance"
 
+// FeatureWebhookReceiver is the feature required to run the GitLab system
+// hook / webhook receiver (`serve`, or GitLab events on the Lambda API
+// Gateway path) and the event-scoped runs it starts (Enterprise).
+const FeatureWebhookReceiver = "runtime.webhook_receiver"
+
 // DefaultGracePeriodDays defines the default grace period duration (in days) after license
 // expiration during which warning notices are emitted before hard-blocking execution.
 const DefaultGracePeriodDays = 14
