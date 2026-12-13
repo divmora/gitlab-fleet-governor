@@ -162,6 +162,13 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
 	}
+	applyLicenseFlags(cfg)
+	if err := resolvePolicySecrets(ctx, cfg,
+		config.ExtraSecret{Name: "--smtp-username", Value: &flags.SMTPUsername},
+		config.ExtraSecret{Name: "--smtp-password", Value: &flags.SMTPPassword},
+	); err != nil {
+		return err
+	}
 
 	concurrency := flags.Concurrency
 	if cmd.Flags().Changed("concurrency") {

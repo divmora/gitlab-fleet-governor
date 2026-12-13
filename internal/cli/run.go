@@ -175,20 +175,9 @@ func loadRunConfig(ctx context.Context, cmd *cobra.Command) (*config.PolicyConfi
 		cfg.Settings.ReportFormat = globalFlags.ReportFormat
 	}
 
-	if globalFlags.LicenseKey != "" {
-		cfg.Settings.License.Key = globalFlags.LicenseKey
-	}
-	if globalFlags.LicenseFile != "" {
-		cfg.Settings.License.File = globalFlags.LicenseFile
-	}
-	if globalFlags.LicenseCRL != "" {
-		cfg.Settings.License.CRL = globalFlags.LicenseCRL
-	}
-	if globalFlags.LicenseCRLFile != "" {
-		cfg.Settings.License.CRLFile = globalFlags.LicenseCRLFile
-	}
-	if globalFlags.LicenseCRLURL != "" {
-		cfg.Settings.License.CRLURL = globalFlags.LicenseCRLURL
+	applyLicenseFlags(cfg)
+	if err := resolvePolicySecrets(ctx, cfg); err != nil {
+		return nil, sourceDesc, err
 	}
 	return cfg, sourceDesc, nil
 }
@@ -222,4 +211,24 @@ func executeFleet(ctx context.Context, cfg *config.PolicyConfig, dryRun bool, co
 		}
 		return eng.Execute(ctx, instCfg)
 	})
+}
+
+// applyLicenseFlags copies the global --license-* flags over the policy's
+// settings.license.
+func applyLicenseFlags(cfg *config.PolicyConfig) {
+	if globalFlags.LicenseKey != "" {
+		cfg.Settings.License.Key = globalFlags.LicenseKey
+	}
+	if globalFlags.LicenseFile != "" {
+		cfg.Settings.License.File = globalFlags.LicenseFile
+	}
+	if globalFlags.LicenseCRL != "" {
+		cfg.Settings.License.CRL = globalFlags.LicenseCRL
+	}
+	if globalFlags.LicenseCRLFile != "" {
+		cfg.Settings.License.CRLFile = globalFlags.LicenseCRLFile
+	}
+	if globalFlags.LicenseCRLURL != "" {
+		cfg.Settings.License.CRLURL = globalFlags.LicenseCRLURL
+	}
 }

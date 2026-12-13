@@ -92,7 +92,28 @@ func (r *ConfigResolver) ResolveFromDirectPayload(ctx context.Context, payload *
 	// Apply runtime parameter overrides from payload
 	r.applyPayloadOverrides(cfg, payload)
 
+	// Only the operator's own config can hold secret references: event
+	// configs were rejected above if they had any.
+	if err := resolveSecrets(ctx, cfg); err != nil {
+		return nil, sourceDesc, err
+	}
+
 	return cfg, sourceDesc, nil
+}
+
+// resolveSecrets resolves cfg's secret references, if any, and validates
+// the policy again with the resolved values.
+func resolveSecrets(ctx context.Context, cfg *config.PolicyConfig) error {
+	if len(cfg.SecretReferences()) == 0 {
+		return nil
+	}
+	if err := config.ResolveSecrets(ctx, cfg, config.SecretOptions{}); err != nil {
+		return fmt.Errorf("failed to resolve secret references: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("config validation error after resolving secret references: %w", err)
+	}
+	return nil
 }
 
 // ResolveFromS3URI resolves PolicyConfig directly from an S3 URI.

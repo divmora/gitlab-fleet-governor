@@ -12,9 +12,10 @@ import (
 )
 
 type validateFlags struct {
-	Quiet    bool
-	JSON     bool
-	NoEnvVar bool
+	Quiet          bool
+	JSON           bool
+	NoEnvVar       bool
+	ResolveSecrets bool
 }
 
 // ValidateJSONOutput represents structured JSON validation output.
@@ -26,6 +27,9 @@ type ValidateJSONOutput struct {
 	Policies *PolicySummaryJSON         `json:"policies,omitempty"`
 	Errors   []config.ValidationError   `json:"errors,omitempty"`
 	Warnings []config.ValidationWarning `json:"warnings,omitempty"`
+	// SecretReferences lists the fields that hold secret references. The
+	// references name secrets; they are not secret themselves.
+	SecretReferences []config.SecretReference `json:"secret_references,omitempty"`
 }
 
 // TargetSummaryJSON summarizes the discovered target rules.
@@ -73,7 +77,11 @@ making remote API calls.`,
   gitlab-fleet-governor validate -c config.yaml --json
 
   # Validate config piped from stdin
-  cat policy.yaml | gitlab-fleet-governor validate -c -`,
+  cat policy.yaml | gitlab-fleet-governor validate -c -
+
+  # Also fetch every secret reference (aws-secrets://, aws-ssm://, vault://)
+  # to check access, without printing the values
+  gitlab-fleet-governor validate -c config.yaml --resolve-secrets`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return executeValidate(cmd, flags)
 		},
@@ -81,6 +89,7 @@ making remote API calls.`,
 
 	cmd.Flags().BoolVarP(&flags.Quiet, "quiet", "q", false, "Suppress output on success; only report errors")
 	cmd.Flags().BoolVar(&flags.JSON, "json", false, "Output validation result in JSON format")
+	cmd.Flags().BoolVar(&flags.ResolveSecrets, "resolve-secrets", false, "Fetch every secret reference to check access (Enterprise; values are never printed)")
 
 	return cmd
 }
@@ -111,9 +120,20 @@ func executeValidate(cmd *cobra.Command, flags validateFlags) error {
 		return handleValidateError(cmd.OutOrStdout(), flags, sourceDesc, valErr, warnings)
 	}
 
+	refs := cfg.SecretReferences()
+	if flags.ResolveSecrets && len(refs) > 0 {
+		applyLicenseFlags(&cfg)
+		if err := resolvePolicySecrets(ctx, &cfg); err != nil {
+			return handleValidateError(cmd.OutOrStdout(), flags, sourceDesc, err, warnings)
+		}
+		if !flags.Quiet && !flags.JSON {
+			fmt.Fprintf(cmd.OutOrStdout(), "Resolved %d secret reference(s).\n", len(refs))
+		}
+	}
+
 	// Validation Succeeded
 	if flags.JSON {
-		return outputJSONValidationResult(cmd.OutOrStdout(), sourceDesc, &cfg, warnings)
+		return outputJSONValidationResult(cmd.OutOrStdout(), sourceDesc, &cfg, warnings, refs)
 	}
 
 	if !flags.Quiet {
@@ -136,7 +156,7 @@ func executeValidate(cmd *cobra.Command, flags validateFlags) error {
 	return nil
 }
 
-func outputJSONValidationResult(out io.Writer, sourceDesc string, cfg *config.PolicyConfig, warnings []config.ValidationWarning) error {
+func outputJSONValidationResult(out io.Writer, sourceDesc string, cfg *config.PolicyConfig, warnings []config.ValidationWarning, refs []config.SecretReference) error {
 	targetSummary := &TargetSummaryJSON{
 		HasProjectSelectors: cfg.Targets.ProjectSelector != nil,
 	}
@@ -187,6 +207,8 @@ func outputJSONValidationResult(out io.Writer, sourceDesc string, cfg *config.Po
 		Policies: policySummary,
 		Errors:   []config.ValidationError{},
 		Warnings: warnOutput,
+
+		SecretReferences: refs,
 	}
 	data, _ := json.MarshalIndent(res, "", "  ")
 	fmt.Fprintln(out, string(data))
