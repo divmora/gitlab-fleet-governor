@@ -32,7 +32,30 @@ type Factory func(ctx context.Context) (Backend, error)
 var (
 	defaultMu        sync.RWMutex
 	defaultFactories = map[string]Factory{}
+	refCheckers      = map[string]func(Ref) error{}
 )
+
+// RegisterRefChecker registers an offline check for references of one
+// scheme, such as allowed query options. Backend packages call it from init.
+func RegisterRefChecker(scheme string, check func(Ref) error) {
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	refCheckers[scheme] = check
+}
+
+// Check runs the registered offline check for ref's scheme, if any.
+func Check(ref Ref) error {
+	defaultMu.RLock()
+	check := refCheckers[ref.Scheme]
+	defaultMu.RUnlock()
+	if check == nil {
+		return nil
+	}
+	if err := check(ref); err != nil {
+		return fmt.Errorf("secret reference %q: %w", ref.Raw, err)
+	}
+	return nil
+}
 
 // RegisterBackend makes a backend available to resolvers created with
 // NewResolver(nil). Backend packages call it from init.
@@ -92,6 +115,9 @@ var ErrNoBackend = errors.New("no backend for this secret scheme in this build")
 func (r *Resolver) Resolve(ctx context.Context, raw string) (string, error) {
 	ref, err := Parse(raw)
 	if err != nil {
+		return "", err
+	}
+	if err := Check(ref); err != nil {
 		return "", err
 	}
 	doc, err := r.fetch(ctx, ref)

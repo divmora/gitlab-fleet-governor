@@ -127,6 +127,9 @@ func (p *PolicyConfig) SecretReferences() []SecretReference {
 func validateSecretReferences(p *PolicyConfig, errs *ValidationErrors, warns *[]ValidationWarning) {
 	for _, ref := range p.SecretReferences() {
 		parsed, err := secrets.Parse(ref.Reference)
+		if err == nil {
+			err = secrets.Check(parsed)
+		}
 		if err != nil {
 			*errs = append(*errs, ValidationError{Field: ref.Field, Message: err.Error(), Value: ref.Reference})
 			continue
