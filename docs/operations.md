@@ -239,6 +239,37 @@ Reports show the findings in a **Policy Drift** sheet (Excel), section 12 (Markd
 > [!IMPORTANT]
 > `policy_drift` runs by default, and drift in a `HIGH` section makes `audit` exit non-zero. An audit that passed before can fail after upgrading if live settings have drifted from the policy. To leave the module out, list the other modules in `--modules`.
 
+#### 11. Instance Users (`instance_users`)
+Answers three access review questions about the GitLab instance itself: who is an administrator, which users are external, and which active users have no two-factor authentication. It runs once per instance (once per entry in a multi-instance policy), whatever the targets, and changes nothing.
+
+- **API:** `GET /users?active=true&exclude_internal=true` with `admins=true`, `external=true` and `two_factor=disabled`. All three filters need an administrator token.
+- **Findings,** one per user, listing every check that applies:
+
+  | Finding | Severity |
+  |---|---|
+  | Administrator without 2FA | `CRITICAL` |
+  | Administrator not listed in `allowed_admins` (when the policy sets it) | `HIGH` |
+  | Active user without 2FA | `HIGH` |
+  | External user | `INFO`, listed for review |
+  | Administrator with no other finding | `INFO`, listed for review |
+
+- **Bots and service accounts** (GitLab bot users, plus `settings.service_accounts` and `settings.bot_patterns`) are left out of the 2FA check. Blocked, deactivated and internal users are left out of the module.
+- **Policy** (optional):
+
+  ```yaml
+  policies:
+    instance_users:
+      allowed_admins: [alice, bob]   # usernames or user IDs; others are HIGH
+      require_two_factor: true       # default
+  ```
+
+- **Single sign-on:** where people sign in through an identity provider that enforces 2FA, GitLab shows `two_factor_enabled: false` for everyone. Set `require_two_factor: false` to turn the 2FA check off. Administrators and external users are still listed, and the 2FA column shows "Not checked".
+- **Not checked, never a pass:** on GitLab.com, with a token that is not an administrator's, or when GitLab ignores the administrator-only filters (with Admin Mode on, the token needs the `admin_mode` scope), the module is reported as "Not checked" with the reason and logged as a warning. A GitLab error while listing users is an audit error, like a failed check on a project.
+- **Reports:** an **Instance Users** sheet (Excel), section 13 (Markdown), an Instance Users table (HTML and terminal), rows with the category `Instance Users` (CSV), and `instance_user_findings` / `modules_not_checked` (JSON). The summary counts `instance_user_violations`, `instance_admins_count`, `external_users_count` and `users_without_two_factor_count`.
+
+> [!IMPORTANT]
+> `instance_users` runs by default. With an administrator token, an active user without 2FA is `HIGH`, so an audit that passed before can exit non-zero after upgrading. Set `require_two_factor: false` behind SSO, or leave the module out with `--modules`.
+
 #### Checks that fail (incomplete audits)
 A module can fail on a project or group, for example after a timeout, a `5xx` that outlasts the retries, or a `403` because the token can't read a setting. The module's findings for that resource are then missing, so the audit is incomplete there. The other modules still report on the resource.
 
@@ -306,10 +337,10 @@ The format can also come from `settings.audit.format`, and the path from `settin
 ### SARIF Output
 `--format sarif` (or `-o audit.sarif`) writes one SARIF 2.1.0 run. It needs the `audit.export.sarif` feature, which the Enterprise plan and any licence granting `audit.*` (the Audit Edition) include.
 
-- **Rules:** one rule per check, with the id `<module>/<finding type>`, for example `user_access/indefinite_maintainer_access`, `repository_files/missing_file` or `policy_drift/push_rules`. Modules whose findings list several problems (protected branches, environments and tags, deploy keys and tokens, group settings) have one rule each, such as `protected_branches/branch_protection`. Each rule has a description, help text and a `security-severity` set from the most severe result of that rule.
+- **Rules:** one rule per check, with the id `<module>/<finding type>`, for example `user_access/indefinite_maintainer_access`, `repository_files/missing_file` or `policy_drift/push_rules`. Modules whose findings list several problems (protected branches, environments and tags, deploy keys and tokens, group settings) have one rule each, such as `protected_branches/branch_protection`. `instance_users` has one rule per check (`instance_users/admin_without_2fa`, `unapproved_admin`, `user_without_2fa`, `external_user`, `administrator`), named after the user's most severe finding, and its location is the username. Each rule has a description, help text and a `security-severity` set from the most severe result of that rule.
 - **Results:** one result per finding, without `PASS` findings and checks that don't apply (CI/CD disabled). `CRITICAL` and `HIGH` map to `error`, `MEDIUM` to `warning`, `LOW` and `INFO` to `note`. `rank` keeps the exact severity (95 critical, 80 high, 55 medium, 25 low, 5 info), which GitLab reads first. The message ends with the remediation. `properties` holds the severity, `original_severity` and `severity_adjustment` when the severity was lowered for an archived or inactive project, the web URL and finding details.
 - **Locations:** findings are about projects and groups, not lines of code, so the location is a path under the GitLab instance: the project or group path, then the entity, for example `fintech/payments-api/members/bob` or `fintech/payments-api/protected_branches/release%2F%2A`. The uri is relative to `uriBaseId` `GITLAB` (`GITLAB_<INSTANCE>` in a multi-instance audit), which `originalUriBaseIds` resolves to the instance web root. Every result has a line-1 region and a `partialFingerprints.primaryLocationLineHash`, so code scanning tracks the same finding across runs.
-- **Incomplete audits:** each entry in `audit_errors` becomes an `error` tool execution notification, and `executionSuccessful` is false. Policy sections that `policy_drift` did not check become configuration notifications.
+- **Incomplete audits:** each entry in `audit_errors` becomes an `error` tool execution notification, and `executionSuccessful` is false. Policy sections that `policy_drift` did not check, and modules reported as "Not checked" (such as `instance_users` without an administrator token), become configuration notifications.
 
 Upload to GitHub with `github/codeql-action/upload-sarif`, or to GitLab (Ultimate) as `artifacts: reports: sarif:`. GitLab ingests the report only when the job succeeds, and `audit` exits non-zero when it finds critical or high violations, so end the script with `|| true` or keep the exit code in a variable:
 

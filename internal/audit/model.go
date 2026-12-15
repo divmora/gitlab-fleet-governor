@@ -38,6 +38,7 @@ const (
 	ModuleAccessTokens          ModuleName = "access_tokens"
 	ModuleGroupSettings         ModuleName = "group_settings"
 	ModulePolicyDrift           ModuleName = "policy_drift"
+	ModuleInstanceUsers         ModuleName = "instance_users"
 )
 
 // AllModuleNames returns the canonical list of supported audit modules.
@@ -54,6 +55,7 @@ func AllModuleNames() []string {
 		string(ModuleAccessTokens),
 		string(ModuleGroupSettings),
 		string(ModulePolicyDrift),
+		string(ModuleInstanceUsers),
 	}
 }
 
@@ -392,36 +394,114 @@ type PolicyDriftSkip struct {
 	Reason   string `json:"reason"`
 }
 
+// InstanceUserFinding records one user of the GitLab instance that an
+// access review should look at: an administrator, an external user or an
+// active user without two-factor authentication. A user who is several of
+// these has one finding listing every check that applies.
+type InstanceUserFinding struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance    string `json:"instance,omitempty"`
+	UserID      int64  `json:"user_id"`
+	Username    string `json:"username"`
+	Name        string `json:"name"`
+	Email       string `json:"email,omitempty"`
+	State       string `json:"state,omitempty"`
+	WebURL      string `json:"web_url,omitempty"`
+	IsAdmin     bool   `json:"is_admin"`
+	IsExternal  bool   `json:"is_external"`
+	IsBot       bool   `json:"is_bot"`
+	AccountType string `json:"account_type"` // "Human" or "Service Account / Bot"
+	// TwoFactorEnabled is GitLab's two_factor_enabled. It is only judged
+	// when TwoFactorChecked is true (policies.instance_users.require_two_factor
+	// is not false and the account is not a bot or service account).
+	TwoFactorEnabled bool   `json:"two_factor_enabled"`
+	TwoFactorChecked bool   `json:"two_factor_checked"`
+	LastActivityOn   string `json:"last_activity_on,omitempty"`
+	LastSignInAt     string `json:"last_sign_in_at,omitempty"`
+	CreatedAt        string `json:"created_at,omitempty"`
+	// ViolationType names the most severe check: admin_without_2fa,
+	// unapproved_admin, user_without_2fa, external_user or administrator.
+	ViolationType string   `json:"violation_type"`
+	Severity      Severity `json:"severity"`
+	Violations    []string `json:"violations,omitempty"`
+	Details       string   `json:"details"`
+	Remediation   string   `json:"remediation,omitempty"`
+}
+
+// Roles describes the user's instance roles, such as "Administrator, External".
+func (f InstanceUserFinding) Roles() string {
+	var roles []string
+	if f.IsAdmin {
+		roles = append(roles, "Administrator")
+	}
+	if f.IsExternal {
+		roles = append(roles, "External")
+	}
+	if len(roles) == 0 {
+		roles = append(roles, "Regular")
+	}
+	return strings.Join(roles, ", ")
+}
+
+// TwoFactorLabel says "Yes" or "No" for the user's 2FA, or "Not checked"
+// when the 2FA check was off for the user.
+func (f InstanceUserFinding) TwoFactorLabel() string {
+	switch {
+	case !f.TwoFactorChecked:
+		return "Not checked"
+	case f.TwoFactorEnabled:
+		return "Yes"
+	default:
+		return "No"
+	}
+}
+
+// ModuleSkip records an audit module that was selected but could not check
+// anything, for example instance_users without an administrator token. It
+// is reported as "Not checked", never as a pass.
+type ModuleSkip struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance string `json:"instance,omitempty"`
+	Module   string `json:"module"`
+	Reason   string `json:"reason"`
+}
+
 // SummaryMetrics captures aggregate statistical breakdown of audit findings across the fleet.
 type SummaryMetrics struct {
-	TotalProjectsScanned         int              `json:"total_projects_scanned"`
-	ActiveProjectsCount          int              `json:"active_projects_count"`
-	ArchivedProjectsCount        int              `json:"archived_projects_count"`
-	PendingDeletionProjectsCount int              `json:"pending_deletion_projects_count,omitempty"`
-	CompliantProjectsCount       int              `json:"compliant_projects_count"`
-	NonCompliantProjectsCount    int              `json:"non_compliant_projects_count"`
-	TotalViolations              int              `json:"total_violations"`
-	CriticalSeverityCount        int              `json:"critical_severity_count"`
-	HighSeverityCount            int              `json:"high_severity_count"`
-	MediumSeverityCount          int              `json:"medium_severity_count"`
-	LowSeverityCount             int              `json:"low_severity_count"`
-	HumanUserViolations          int              `json:"human_user_violations"`
-	BotUserViolations            int              `json:"bot_user_violations"`
-	UserAccessViolations         int              `json:"user_access_violations"`
-	ProtectedBranchViolations    int              `json:"protected_branch_violations"`
-	ProtectedEnvViolations       int              `json:"protected_env_violations"`
-	PipelineRetentionViolations  int              `json:"pipeline_retention_violations"`
-	RepositoryFileViolations     int              `json:"repository_file_violations"`
-	ProtectedTagViolations       int              `json:"protected_tag_violations"`
-	DeployKeyViolations          int              `json:"deploy_key_violations"`
-	DeployTokenViolations        int              `json:"deploy_token_violations"`
-	AccessTokenViolations        int              `json:"access_token_violations"`
-	GroupSettingViolations       int              `json:"group_setting_violations"`
-	PolicyDriftViolations        int              `json:"policy_drift_violations"`
-	TotalGroupsScanned           int              `json:"total_groups_scanned,omitempty"`
-	AuditedBy                    string           `json:"audited_by,omitempty"`
-	SeverityBreakdown            map[Severity]int `json:"severity_breakdown"`
-	ModuleViolations             map[string]int   `json:"module_violations"`
+	TotalProjectsScanned         int `json:"total_projects_scanned"`
+	ActiveProjectsCount          int `json:"active_projects_count"`
+	ArchivedProjectsCount        int `json:"archived_projects_count"`
+	PendingDeletionProjectsCount int `json:"pending_deletion_projects_count,omitempty"`
+	CompliantProjectsCount       int `json:"compliant_projects_count"`
+	NonCompliantProjectsCount    int `json:"non_compliant_projects_count"`
+	TotalViolations              int `json:"total_violations"`
+	CriticalSeverityCount        int `json:"critical_severity_count"`
+	HighSeverityCount            int `json:"high_severity_count"`
+	MediumSeverityCount          int `json:"medium_severity_count"`
+	LowSeverityCount             int `json:"low_severity_count"`
+	HumanUserViolations          int `json:"human_user_violations"`
+	BotUserViolations            int `json:"bot_user_violations"`
+	UserAccessViolations         int `json:"user_access_violations"`
+	ProtectedBranchViolations    int `json:"protected_branch_violations"`
+	ProtectedEnvViolations       int `json:"protected_env_violations"`
+	PipelineRetentionViolations  int `json:"pipeline_retention_violations"`
+	RepositoryFileViolations     int `json:"repository_file_violations"`
+	ProtectedTagViolations       int `json:"protected_tag_violations"`
+	DeployKeyViolations          int `json:"deploy_key_violations"`
+	DeployTokenViolations        int `json:"deploy_token_violations"`
+	AccessTokenViolations        int `json:"access_token_violations"`
+	GroupSettingViolations       int `json:"group_setting_violations"`
+	PolicyDriftViolations        int `json:"policy_drift_violations"`
+	InstanceUserViolations       int `json:"instance_user_violations"`
+	// InstanceAdminsCount, ExternalUsersCount and UsersWithoutTwoFactorCount
+	// count the users the instance_users module listed.
+	InstanceAdminsCount        int              `json:"instance_admins_count,omitempty"`
+	ExternalUsersCount         int              `json:"external_users_count,omitempty"`
+	UsersWithoutTwoFactorCount int              `json:"users_without_two_factor_count,omitempty"`
+	TotalGroupsScanned         int              `json:"total_groups_scanned,omitempty"`
+	AuditedBy                  string           `json:"audited_by,omitempty"`
+	SeverityBreakdown          map[Severity]int `json:"severity_breakdown"`
+	ModuleViolations           map[string]int   `json:"module_violations"`
 	// IncompleteProjectsCount counts projects where at least one module
 	// failed, so their findings for that module are missing. They are
 	// counted as neither compliant nor non-compliant unless another module
@@ -474,6 +554,8 @@ type AuditReport struct {
 	GroupSettingFindings      []GroupSettingFinding         `json:"group_setting_findings,omitempty"`
 	PolicyDriftFindings       []PolicyDriftFinding          `json:"policy_drift_findings,omitempty"`
 	PolicyDriftNotChecked     []PolicyDriftSkip             `json:"policy_drift_not_checked,omitempty"`
+	InstanceUserFindings      []InstanceUserFinding         `json:"instance_user_findings,omitempty"`
+	ModulesNotChecked         []ModuleSkip                  `json:"modules_not_checked,omitempty"`
 	AuditErrors               []AuditError                  `json:"audit_errors,omitempty"`
 	UserDirectory             []*UserInfo                   `json:"user_directory,omitempty"`
 	Instances                 []InstanceAudit               `json:"instances,omitempty"`
@@ -486,7 +568,7 @@ type AuditReport struct {
 type AuditError struct {
 	// Instance names the GitLab instance in a multi-instance audit.
 	Instance       string `json:"instance,omitempty"`
-	ResourceType   string `json:"resource_type"` // "project" or "group"
+	ResourceType   string `json:"resource_type"` // "project", "group" or "instance"
 	ResourceID     int64  `json:"resource_id"`
 	ResourcePath   string `json:"resource_path"`
 	ResourceWebURL string `json:"resource_web_url,omitempty"`
@@ -754,6 +836,25 @@ func (r *AuditReport) ComputeSummary() {
 		}
 	}
 	r.Summary.ModuleViolations[string(ModuleGroupSettings)] = r.Summary.GroupSettingViolations
+	r.Summary.InstanceUserViolations = 0
+	r.Summary.InstanceAdminsCount = 0
+	r.Summary.ExternalUsersCount = 0
+	r.Summary.UsersWithoutTwoFactorCount = 0
+	for _, f := range r.InstanceUserFindings {
+		if countSeverity(f.Severity) {
+			r.Summary.InstanceUserViolations++
+		}
+		if f.IsAdmin {
+			r.Summary.InstanceAdminsCount++
+		}
+		if f.IsExternal {
+			r.Summary.ExternalUsersCount++
+		}
+		if f.TwoFactorChecked && !f.TwoFactorEnabled {
+			r.Summary.UsersWithoutTwoFactorCount++
+		}
+	}
+	r.Summary.ModuleViolations[string(ModuleInstanceUsers)] = r.Summary.InstanceUserViolations
 	r.Summary.ModuleViolations[string(ModulePolicyDrift)] = r.Summary.PolicyDriftViolations
 
 	r.Summary.ModuleViolations[string(ModuleUserAccess)] = r.Summary.UserAccessViolations
@@ -769,12 +870,12 @@ func (r *AuditReport) ComputeSummary() {
 	incompleteGroups := make(map[string]struct{})
 	for _, e := range r.AuditErrors {
 		key := projectKey(e.Instance, e.ResourceID)
-		if e.ResourceType == "instance" {
-			continue
-		}
-		if e.ResourceType == "group" {
+		switch e.ResourceType {
+		case "group":
 			incompleteGroups[key] = struct{}{}
-		} else {
+		case "instance":
+			// Instance-wide checks are not tied to a project or group.
+		default:
 			incompleteProjects[key] = struct{}{}
 		}
 	}
@@ -944,6 +1045,14 @@ func (r *AuditReport) SortFindings() {
 			return a.ResourcePath < b.ResourcePath
 		}
 		return driftSectionRank(a.Section) < driftSectionRank(b.Section)
+	})
+
+	sort.SliceStable(r.InstanceUserFindings, func(i, j int) bool {
+		a, b := r.InstanceUserFindings[i], r.InstanceUserFindings[j]
+		if ra, rb := severityOrder(a.Severity), severityOrder(b.Severity); ra != rb {
+			return ra > rb
+		}
+		return strings.ToLower(a.Username) < strings.ToLower(b.Username)
 	})
 
 	sort.Slice(r.UserDirectory, func(i, j int) bool {

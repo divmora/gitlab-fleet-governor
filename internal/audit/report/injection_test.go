@@ -45,6 +45,9 @@ func hostileReport() *audit.AuditReport {
 		PolicyDriftFindings: []audit.PolicyDriftFinding{{ResourceType: "project", ResourceID: 1, ResourcePath: "g/p", ResourceWebURL: evilURL,
 			Section: "variables", Severity: audit.SeverityMedium, Changes: []string{xss}, Details: xss, Remediation: "=cmd|' /C calc'!A0"}},
 		PolicyDriftNotChecked: []audit.PolicyDriftSkip{{Section: "webhooks", Reason: xss}},
+		InstanceUserFindings: []audit.InstanceUserFinding{{UserID: 3, Username: "mallory", Name: xss, WebURL: evilURL, IsAdmin: true,
+			TwoFactorChecked: true, ViolationType: audit.InstanceUserAdminWithout2FA, Severity: audit.SeverityCritical, Details: xss, Remediation: "=cmd"}},
+		ModulesNotChecked: []audit.ModuleSkip{{Module: "instance_users", Reason: xss}},
 	}
 	r.ComputeSummary()
 	return r
@@ -129,7 +132,7 @@ func TestXLSXReport_HasCredentialAndGroupSheets(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = wb.Close() }()
 	sheets := wb.GetSheetList()
-	for _, name := range []string{"Deploy Keys", "Deploy Tokens", "Group Settings", "Policy Drift"} {
+	for _, name := range []string{"Deploy Keys", "Deploy Tokens", "Group Settings", "Policy Drift", "Instance Users"} {
 		assert.Contains(t, sheets, name)
 	}
 	title, err := wb.GetCellValue("Deploy Tokens", "E2")
@@ -145,11 +148,19 @@ func TestReports_ListCredentialAndGroupFindings(t *testing.T) {
 	assert.Contains(t, md, "## 11. Fleet User Directory")
 	assert.Contains(t, md, "## 12. Policy Drift Audit")
 	assert.Contains(t, md, "**Not checked:** `webhooks`")
+	assert.Contains(t, md, "## 13. Instance Users Audit")
+	assert.Contains(t, md, "**Not checked:** `instance_users`")
 	table := render(t, report.FormatTable)
 	assert.Contains(t, table, "[DEPLOY KEYS FINDINGS]")
 	assert.Contains(t, table, "[GROUP SETTINGS FINDINGS]")
 	assert.Contains(t, table, "[POLICY DRIFT FINDINGS]")
 	assert.Contains(t, table, "Policy drift not checked: webhooks")
+	assert.Contains(t, table, "[INSTANCE USERS FINDINGS]")
+	assert.Contains(t, table, "instance_users not checked:")
 	page := render(t, report.FormatHTML)
 	assert.Contains(t, page, "<h2>Deploy Tokens Audit</h2>")
+	assert.Contains(t, page, "<h2>Instance Users Audit</h2>")
+	csvOut := render(t, report.FormatCSV)
+	assert.Contains(t, csvOut, "Instance Users")
+	assert.Contains(t, csvOut, "Not Checked")
 }

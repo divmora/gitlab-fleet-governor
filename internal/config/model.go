@@ -337,6 +337,10 @@ type PoliciesConfig struct {
 	// GroupSettings configures group-level security and membership settings.
 	GroupSettings *GroupSettingsConfig `yaml:"group_settings,omitempty" json:"group_settings,omitempty"`
 
+	// InstanceUsers configures the instance_users audit module (instance
+	// administrators, external users and users without 2FA). Audit only.
+	InstanceUsers *InstanceUsersConfig `yaml:"instance_users,omitempty" json:"instance_users,omitempty"`
+
 	// ProjectSettings configures arbitrary project workflow and repository settings.
 	ProjectSettings *ProjectSettingsConfig `yaml:"project_settings,omitempty" json:"project_settings,omitempty"`
 

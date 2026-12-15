@@ -331,6 +331,19 @@ func exportCSV(report *audit.AuditReport, out io.Writer) error {
 			return err
 		}
 	}
+	for _, f := range report.InstanceUserFindings {
+		row := []string{"Instance Users", strconv.FormatInt(f.UserID, 10), f.Name, f.Username, f.State, f.WebURL,
+			f.Username, f.Roles() + "; 2FA " + f.TwoFactorLabel(), f.AccountType, string(f.Severity), f.ViolationType, f.Details, f.Remediation}
+		if err := writeRow(f.Instance, row); err != nil {
+			return err
+		}
+	}
+	for _, sk := range report.ModulesNotChecked {
+		row := []string{"Not Checked", "", "", "", "", "", sk.Module, "", "", "NOT CHECKED", "Not Checked", sk.Reason, ""}
+		if err := writeRow(sk.Instance, row); err != nil {
+			return err
+		}
+	}
 	for _, f := range report.PolicyDriftFindings {
 		row := []string{"Policy Drift", strconv.FormatInt(f.ResourceID, 10), f.ResourceType, f.ResourcePath, f.ProjectStatus, f.ResourceWebURL,
 			f.Section, "", "Policy Section", string(f.Severity), strings.Join(f.Changes, "; "), f.Details, f.Remediation}
@@ -388,6 +401,7 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("| Access Token Violations | %d |\n", report.Summary.AccessTokenViolations))
 	sb.WriteString(fmt.Sprintf("| Group Setting Violations | %d |\n", report.Summary.GroupSettingViolations))
 	sb.WriteString(fmt.Sprintf("| Policy Drift Violations | %d |\n", report.Summary.PolicyDriftViolations))
+	sb.WriteString(fmt.Sprintf("| Instance User Violations | %d |\n", report.Summary.InstanceUserViolations))
 	sb.WriteString(fmt.Sprintf("| Unique Fleet Users Discovered | %d |\n\n", len(report.UserDirectory)))
 
 	if report.IsIncomplete() {
@@ -657,6 +671,27 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 		}
 	}
 
+	if len(report.InstanceUserFindings) > 0 || len(report.ModulesNotChecked) > 0 {
+		sb.WriteString("## 13. Instance Users Audit (`instance_users`)\n\n")
+		if len(report.InstanceUserFindings) > 0 {
+			sb.WriteString(fmt.Sprintf("Administrators: %d | External users: %d | Users without 2FA: %d\n\n",
+				report.Summary.InstanceAdminsCount, report.Summary.ExternalUsersCount, report.Summary.UsersWithoutTwoFactorCount))
+			sb.WriteString("| User | Name | Roles | 2FA | Account Type | Last Activity | Status | Details | Remediation |\n")
+			sb.WriteString("|---|---|---|:---:|---|---|:---:|---|---|\n")
+			for _, f := range report.InstanceUserFindings {
+				sb.WriteString(fmt.Sprintf("| [@%s](%s) | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+					escapeMD(audit.Label(f.Instance, f.Username)), mdURL(f.WebURL), escapeMD(f.Name), f.Roles(), f.TwoFactorLabel(), f.AccountType, f.LastActivityOn, formatBadge(f.Severity), escapeMD(f.Details), escapeMD(f.Remediation)))
+			}
+			sb.WriteString("\n")
+		}
+		for _, sk := range report.ModulesNotChecked {
+			sb.WriteString(fmt.Sprintf("- **Not checked:** `%s`: %s\n", audit.Label(sk.Instance, sk.Module), escapeMD(sk.Reason)))
+		}
+		if len(report.ModulesNotChecked) > 0 {
+			sb.WriteString("\n")
+		}
+	}
+
 	_, err := io.WriteString(out, sb.String())
 	return err
 }
@@ -722,6 +757,7 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
   <div class="stat-card"><div>Access Token Violations</div><div class="stat-val ` + dangerClass(report.Summary.AccessTokenViolations) + `">` + strconv.Itoa(report.Summary.AccessTokenViolations) + `</div></div>
   <div class="stat-card"><div>Group Setting Violations</div><div class="stat-val ` + dangerClass(report.Summary.GroupSettingViolations) + `">` + strconv.Itoa(report.Summary.GroupSettingViolations) + `</div></div>
   <div class="stat-card"><div>Policy Drift Violations</div><div class="stat-val ` + dangerClass(report.Summary.PolicyDriftViolations) + `">` + strconv.Itoa(report.Summary.PolicyDriftViolations) + `</div></div>
+  <div class="stat-card"><div>Instance User Violations</div><div class="stat-val ` + dangerClass(report.Summary.InstanceUserViolations) + `">` + strconv.Itoa(report.Summary.InstanceUserViolations) + `</div></div>
 </div>
 `)
 
@@ -1034,6 +1070,15 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
 	}
 	htmlTable("Policy Drift Audit", []string{"Resource", "Type", "Section", "Status", "Details", "Remediation"}, driftRows)
 
+	var instanceUserRows [][]string
+	for _, f := range report.InstanceUserFindings {
+		instanceUserRows = append(instanceUserRows, []string{link(f.WebURL, "@"+audit.Label(f.Instance, f.Username)), esc(f.Name), esc(f.Roles()), esc(f.TwoFactorLabel()), esc(f.AccountType), esc(f.LastActivityOn), htmlBadge(f.Severity), esc(f.Details), esc(f.Remediation)})
+	}
+	for _, sk := range report.ModulesNotChecked {
+		instanceUserRows = append(instanceUserRows, []string{esc(audit.Label(sk.Instance, sk.Module)), "", "", "", "", "", "NOT CHECKED", esc(sk.Reason), ""})
+	}
+	htmlTable("Instance Users Audit", []string{"User", "Name", "Roles", "2FA", "Account Type", "Last Activity", "Status", "Details", "Remediation"}, instanceUserRows)
+
 	sb.WriteString(`</div></body></html>`)
 	_, err := io.WriteString(out, sb.String())
 	return err
@@ -1074,6 +1119,8 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("Group Settings : Group Setting Violations: %d (%d groups)\n",
 		report.Summary.GroupSettingViolations, report.Summary.TotalGroupsScanned))
 	sb.WriteString(fmt.Sprintf("Policy Drift   : Policy Drift Violations: %d\n", report.Summary.PolicyDriftViolations))
+	sb.WriteString(fmt.Sprintf("Instance Users : Instance User Violations: %d (Admins: %d, External: %d, Without 2FA: %d)\n",
+		report.Summary.InstanceUserViolations, report.Summary.InstanceAdminsCount, report.Summary.ExternalUsersCount, report.Summary.UsersWithoutTwoFactorCount))
 	if report.IsIncomplete() {
 		sb.WriteString(fmt.Sprintf("INCOMPLETE     : %d check(s) failed on %d project(s) and %d group(s); their findings are missing\n",
 			report.Summary.AuditErrorCount, report.Summary.IncompleteProjectsCount, report.Summary.IncompleteGroupsCount))
@@ -1296,6 +1343,15 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 	tableSection("POLICY DRIFT FINDINGS", [4]string{"RESOURCE", "SECTION", "TYPE", "DETAILS"}, rows, sevs)
 	for _, sk := range report.PolicyDriftNotChecked {
 		sb.WriteString(fmt.Sprintf("Policy drift not checked: %s (%s)\n", audit.Label(sk.Instance, sk.Section), sk.Reason))
+	}
+	rows, sevs = nil, nil
+	for _, f := range report.InstanceUserFindings {
+		rows = append(rows, [4]string{"@" + audit.Label(f.Instance, f.Username), f.Roles(), "2FA " + f.TwoFactorLabel(), f.Details})
+		sevs = append(sevs, f.Severity)
+	}
+	tableSection("INSTANCE USERS FINDINGS", [4]string{"USER", "ROLES", "2FA", "DETAILS"}, rows, sevs)
+	for _, sk := range report.ModulesNotChecked {
+		sb.WriteString(fmt.Sprintf("%s not checked: %s\n", audit.Label(sk.Instance, sk.Module), sk.Reason))
 	}
 	if report.IsIncomplete() {
 		sb.WriteString("\n[AUDIT ERRORS - FINDINGS MISSING]\n")

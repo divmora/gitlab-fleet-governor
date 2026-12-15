@@ -301,6 +301,9 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	for _, f := range rep.PolicyDriftFindings {
 		add(f.Severity, f.Instance, f.ResourcePath, "policy_drift", f.Section+": "+f.Details)
 	}
+	for _, f := range rep.InstanceUserFindings {
+		add(f.Severity, f.Instance, "@"+f.Username, "instance_users", f.Details)
+	}
 	// A failed check is not a violation, but its findings are missing, so
 	// the audit is incomplete for that resource (#160).
 	s.Failed = rep.Summary.IncompleteProjectsCount + rep.Summary.IncompleteGroupsCount

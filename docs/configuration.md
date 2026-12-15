@@ -717,6 +717,19 @@ policies:
 
 Valid scopes: `api`, `read_api`, `read_user`, `read_repository`, `write_repository`, `read_registry`, `write_registry`, `read_virtual_registry`, `write_virtual_registry`, `create_runner`, `manage_runner`, `k8s_proxy`, `ai_features`, `self_rotate`, `read_service_ping`, `sudo`, `admin_mode`.
 
+### 19. `instance_users`
+
+Settings for the read-only `instance_users` audit module, which lists the instance's administrators, external users and active users without two-factor authentication. `run` ignores this section. The module needs an administrator token on a self-managed or Dedicated instance; on GitLab.com or with any other token it is reported as "Not checked". See [Instance Users](operations.md#11-instance-users-instance_users).
+
+```yaml
+policies:
+  instance_users:
+    allowed_admins: [alice, bob]   # usernames or user IDs; any other administrator is HIGH
+    require_two_factor: true       # default; false where an identity provider enforces 2FA
+```
+
+Without this section the module still runs, with the 2FA check on and no `allowed_admins` check.
+
 ---
 
 ## Commercial License Resolution
