@@ -74,6 +74,8 @@ func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rt.routeRunners(w, r, strings.TrimPrefix(subPath, "/runners"))
 	case strings.HasPrefix(subPath, "/users"):
 		rt.routeUsers(w, r, strings.TrimPrefix(subPath, "/users"))
+	case strings.HasPrefix(subPath, "/personal_access_tokens"):
+		rt.handlePersonalAccessTokens(w, r)
 	case subPath == "/user" || subPath == "/user/":
 		rt.handleCurrentUser(w, r)
 	default:
@@ -210,6 +212,8 @@ func (rt *Router) routeProjects(w http.ResponseWriter, r *http.Request, sub stri
 		rt.handleProjectDeployKeys(w, r, unescapedID, parts[2:])
 	case "deploy_tokens":
 		rt.handleDeployTokens(w, r, "project", unescapedID, parts[2:])
+	case "access_tokens":
+		rt.handleResourceAccessTokens(w, r, "project", unescapedID)
 	default:
 		http.NotFound(w, r)
 	}
@@ -1109,6 +1113,10 @@ func (rt *Router) routeGroups(w http.ResponseWriter, r *http.Request, sub string
 		groupID := strings.Join(parts[:len(parts)-1], "/")
 		rt.handleDeployTokens(w, r, "group", groupID, nil)
 		return
+	case "access_tokens":
+		groupID := strings.Join(parts[:len(parts)-1], "/")
+		rt.handleResourceAccessTokens(w, r, "group", groupID)
+		return
 	default:
 		// Entire path is the group ID or path
 		fullID := strings.Trim(sub, "/")
@@ -1630,6 +1638,10 @@ func (rt *Router) handleProjectMergeRequests(w http.ResponseWriter, r *http.Requ
 func (rt *Router) handleCurrentUser(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if u, ok := rt.state.CurrentUser(); ok {
+		_ = json.NewEncoder(w).Encode(u)
 		return
 	}
 	users := rt.state.ListUsers()

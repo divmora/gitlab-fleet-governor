@@ -169,6 +169,32 @@ Covers project tokens and the tokens of every targeted group. Revoked tokens are
 - **Write scopes** (`write_registry`, `write_package_registry`, `write_virtual_registry`): `MEDIUM` when the policy sets no `deploy_tokens.allowed_scopes`.
 - **Scopes outside `deploy_tokens.allowed_scopes`**: `HIGH`.
 - **Expiry beyond `deploy_tokens.max_expiration_days`**: `LOW`.
+- **Expires within `deploy_tokens.expiring_within_days`** (off unless set): `LOW`.
+
+#### 8b. Access Tokens (`access_tokens`)
+Read-only audit of personal, project and group access tokens. GitLab never returns a token's value, so reports hold only its name, scopes and dates. One finding per active token, with its name, type (`personal`, `project` or `group`), owner, scopes, role, creation, last use and expiry. Revoked and expired tokens are left out.
+
+- **API calls:**
+  - `GET /projects/:id/access_tokens?state=active` for every targeted project and `GET /groups/:id/access_tokens?state=active` for every targeted group. These need the same Maintainer or Owner access as `deploy_tokens`.
+  - `GET /personal_access_tokens?state=active` once per instance, after the projects and groups, plus `GET /users/:id` once per token owner for the username. This needs an **administrator token**. Without one, GitLab lists only the caller's own tokens, so the check is skipped and reported as **Not checked** (`access_tokens_not_checked` in JSON) instead of passing. A `401` or `403` is treated the same way; any other error is an audit error on the instance.
+- **Each personal token is reported once per instance**, not once per project. Project and group access tokens also appear in GitLab's personal token list (owned by their bot users); the ones already reported for a project or group are left out, and so are the bot tokens of projects and groups outside the audit.
+- **Findings** (the worst one sets the token's severity; rules come from `policies.access_tokens`, see [configuration](configuration.md#18-access_tokens)):
+
+  | Finding | Severity |
+  |---|---|
+  | `sudo` or `admin_mode` scope | `HIGH` |
+  | Scope outside `access_tokens.allowed_scopes` | `HIGH` |
+  | `api` or write scopes (`write_repository`, `write_registry`, `write_virtual_registry`, `create_runner`, `manage_runner`) when the policy sets no `allowed_scopes` | `MEDIUM` |
+  | No expiry date (unless `require_expires_at: false`) | `MEDIUM` |
+  | Not used for `max_unused_days` (90), or never used and older than that | `MEDIUM` |
+  | Expires within `expiring_within_days` (14) | `LOW` |
+  | Expiry beyond `max_expiration_days` | `LOW` |
+
+- Project token findings count towards the project's compliance and are lowered for archived and inactive projects, like the other modules.
+- Reports: an **Access Tokens** sheet (Excel), section 9b (Markdown), an Access Tokens table (HTML and terminal), `Access Tokens` rows (CSV), `access_token_findings` (JSON) and the `access_tokens/access_token` rule (SARIF; a not-checked personal check is a tool configuration notification).
+
+> [!IMPORTANT]
+> `access_tokens` runs by default, and a `HIGH` token (for example one with `sudo`) makes `audit` exit non-zero. An audit that passed before can fail after upgrading. To leave the module out, list the other modules in `--modules`.
 
 #### 9. Group Settings (`group_settings`)
 Audits every targeted group. Groups are only discovered through a `group_selector`, so a `project_selector`-only target audits no groups.
@@ -199,7 +225,7 @@ Compares the live settings of every targeted project with each section of the po
   Severity is lowered for archived and inactive projects, as in the other modules.
 - **Groups:** `push_rules`, `variables` and `members` are also checked on every targeted group.
 - **Left out:**
-  - `group_settings`, `repository_files`, `deploy_keys` and `deploy_tokens` already compare against the policy in their own modules.
+  - `group_settings`, `repository_files`, `deploy_keys` and `deploy_tokens` already compare against the policy in their own modules. `access_tokens` has no reconciler and is checked only by its audit module.
   - `branch_merges` is an automation, not a control.
 - **Remediation:** run `gitlab-fleet-governor run` to enforce the section, or change the policy if the live setting is intended. Differences that a reconciler only reports, such as a member above `members.max_access_level`, say "Review by hand".
 - **Secrets stay out of reports:**
@@ -241,8 +267,9 @@ When exported to `.xlsx` (default when `-o file.xlsx` is specified), GitLab Flee
 8. **Protected Tags**: Tag patterns, protection status, create access levels, direct user/group create grants, and severity findings.
 9. **Deploy Keys**: Key titles, fingerprints, write access, age, expiry, and severity findings.
 10. **Deploy Tokens**: Project and group tokens with scopes, expiry, and severity findings.
-11. **Group Settings**: Visibility, 2FA enforcement, creation levels, and severity findings per group.
-12. **User Directory**: Fleet-wide directory of discovered user identities, access counts, and account types.
+11. **Access Tokens**: Personal, project and group access tokens with owner, scopes, role, last use, expiry, and severity findings, followed by a "Not checked" row when the personal token check could not run.
+12. **Group Settings**: Visibility, 2FA enforcement, creation levels, and severity findings per group.
+13. **User Directory**: Fleet-wide directory of discovered user identities, access counts, and account types.
 
 When some checks failed, an **Audit Errors** sheet follows the Executive Summary. See [Checks that fail](#checks-that-fail-incomplete-audits).
 

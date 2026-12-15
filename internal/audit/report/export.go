@@ -310,6 +310,20 @@ func exportCSV(report *audit.AuditReport, out io.Writer) error {
 			return err
 		}
 	}
+	for _, f := range report.AccessTokenFindings {
+		row := []string{"Access Tokens", strconv.FormatInt(accessTokenOwnerID(f), 10), f.TokenType, f.Owner(), f.ProjectStatus, accessTokenURL(f),
+			f.TokenName, strings.Join(f.Scopes, " "), "Access Token", string(f.Severity), strings.Join(f.Violations, "; "), f.Details, f.Remediation}
+		if err := writeRow(f.Instance, row); err != nil {
+			return err
+		}
+	}
+	for _, sk := range report.AccessTokensNotChecked {
+		row := []string{"Access Tokens", "", sk.TokenType, "", "", "",
+			"", "", "Access Token", "NOT CHECKED", "Not Checked", sk.Reason, "Run the audit with an administrator token to check personal access tokens"}
+		if err := writeRow(sk.Instance, row); err != nil {
+			return err
+		}
+	}
 	for _, f := range report.GroupSettingFindings {
 		row := []string{"Group Settings", strconv.FormatInt(f.GroupID, 10), "group", f.GroupPath, "", f.GroupWebURL,
 			f.GroupPath, f.Visibility, "Group", string(f.Severity), strings.Join(f.Violations, "; "), f.Details, f.Remediation}
@@ -371,6 +385,7 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 	sb.WriteString(fmt.Sprintf("| Protected Tag Violations | %d |\n", report.Summary.ProtectedTagViolations))
 	sb.WriteString(fmt.Sprintf("| Deploy Key Violations | %d |\n", report.Summary.DeployKeyViolations))
 	sb.WriteString(fmt.Sprintf("| Deploy Token Violations | %d |\n", report.Summary.DeployTokenViolations))
+	sb.WriteString(fmt.Sprintf("| Access Token Violations | %d |\n", report.Summary.AccessTokenViolations))
 	sb.WriteString(fmt.Sprintf("| Group Setting Violations | %d |\n", report.Summary.GroupSettingViolations))
 	sb.WriteString(fmt.Sprintf("| Policy Drift Violations | %d |\n", report.Summary.PolicyDriftViolations))
 	sb.WriteString(fmt.Sprintf("| Unique Fleet Users Discovered | %d |\n\n", len(report.UserDirectory)))
@@ -580,6 +595,26 @@ func exportMarkdown(report *audit.AuditReport, out io.Writer) error {
 		sb.WriteString("\n")
 	}
 
+	if len(report.AccessTokenFindings) > 0 || len(report.AccessTokensNotChecked) > 0 {
+		sb.WriteString("## 9b. Access Tokens Audit (`access_tokens`)\n\n")
+		if len(report.AccessTokenFindings) > 0 {
+			sb.WriteString("| Owner | Type | Token | Scopes | Last Used | Expires | Status | Details | Remediation |\n")
+			sb.WriteString("|---|---|---|---|---|---|:---:|---|---|\n")
+			for _, f := range report.AccessTokenFindings {
+				sb.WriteString(fmt.Sprintf("| [%s](%s) | %s | %s | %s | %s | %s | %s | %s | %s |\n",
+					escapeMD(audit.Label(f.Instance, f.Owner())), mdURL(accessTokenURL(f)), f.TokenType, escapeMD(f.TokenName), escapeMD(strings.Join(f.Scopes, ", ")),
+					orNever(f.LastUsedAt), orNever(f.ExpiresAt), formatBadge(f.Severity), escapeMD(f.Details), escapeMD(f.Remediation)))
+			}
+			sb.WriteString("\n")
+		}
+		for _, sk := range report.AccessTokensNotChecked {
+			sb.WriteString(fmt.Sprintf("- **Not checked:** %s access tokens: %s\n", audit.Label(sk.Instance, sk.TokenType), escapeMD(sk.Reason)))
+		}
+		if len(report.AccessTokensNotChecked) > 0 {
+			sb.WriteString("\n")
+		}
+	}
+
 	if len(report.GroupSettingFindings) > 0 {
 		sb.WriteString("## 10. Group Settings Audit (`group_settings`)\n\n")
 		sb.WriteString("| Group | Visibility | 2FA Required | Project Creation | Status | Details | Remediation |\n")
@@ -684,6 +719,7 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
   <div class="stat-card"><div>Tag Violations</div><div class="stat-val ` + dangerClass(report.Summary.ProtectedTagViolations) + `">` + strconv.Itoa(report.Summary.ProtectedTagViolations) + `</div></div>
   <div class="stat-card"><div>Deploy Key Violations</div><div class="stat-val ` + dangerClass(report.Summary.DeployKeyViolations) + `">` + strconv.Itoa(report.Summary.DeployKeyViolations) + `</div></div>
   <div class="stat-card"><div>Deploy Token Violations</div><div class="stat-val ` + dangerClass(report.Summary.DeployTokenViolations) + `">` + strconv.Itoa(report.Summary.DeployTokenViolations) + `</div></div>
+  <div class="stat-card"><div>Access Token Violations</div><div class="stat-val ` + dangerClass(report.Summary.AccessTokenViolations) + `">` + strconv.Itoa(report.Summary.AccessTokenViolations) + `</div></div>
   <div class="stat-card"><div>Group Setting Violations</div><div class="stat-val ` + dangerClass(report.Summary.GroupSettingViolations) + `">` + strconv.Itoa(report.Summary.GroupSettingViolations) + `</div></div>
   <div class="stat-card"><div>Policy Drift Violations</div><div class="stat-val ` + dangerClass(report.Summary.PolicyDriftViolations) + `">` + strconv.Itoa(report.Summary.PolicyDriftViolations) + `</div></div>
 </div>
@@ -974,6 +1010,15 @@ func exportHTML(report *audit.AuditReport, out io.Writer) error {
 	}
 	htmlTable("Deploy Tokens Audit", []string{"Owner", "Type", "Token", "Scopes", "Expires", "Status", "Details", "Remediation"}, tokenRows)
 
+	var accessRows [][]string
+	for _, f := range report.AccessTokenFindings {
+		accessRows = append(accessRows, []string{link(accessTokenURL(f), audit.Label(f.Instance, f.Owner())), esc(f.TokenType), esc(f.TokenName), esc(strings.Join(f.Scopes, ", ")), esc(orNever(f.LastUsedAt)), esc(orNever(f.ExpiresAt)), htmlBadge(f.Severity), esc(f.Details), esc(f.Remediation)})
+	}
+	for _, sk := range report.AccessTokensNotChecked {
+		accessRows = append(accessRows, []string{esc(sk.Instance), esc(sk.TokenType), "", "", "", "", "NOT CHECKED", esc(sk.Reason), ""})
+	}
+	htmlTable("Access Tokens Audit", []string{"Owner", "Type", "Token", "Scopes", "Last Used", "Expires", "Status", "Details", "Remediation"}, accessRows)
+
 	var groupRows [][]string
 	for _, f := range report.GroupSettingFindings {
 		groupRows = append(groupRows, []string{link(f.GroupWebURL, audit.Label(f.Instance, f.GroupPath)), esc(f.Visibility), yesNo(f.RequireTwoFactorAuth), esc(f.ProjectCreationLevel), htmlBadge(f.Severity), esc(f.Details), esc(f.Remediation)})
@@ -1025,6 +1070,7 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 		report.Summary.ProtectedTagViolations))
 	sb.WriteString(fmt.Sprintf("Deploy Creds   : Deploy Key Violations: %d | Deploy Token Violations: %d\n",
 		report.Summary.DeployKeyViolations, report.Summary.DeployTokenViolations))
+	sb.WriteString(fmt.Sprintf("Access Tokens  : Access Token Violations: %d\n", report.Summary.AccessTokenViolations))
 	sb.WriteString(fmt.Sprintf("Group Settings : Group Setting Violations: %d (%d groups)\n",
 		report.Summary.GroupSettingViolations, report.Summary.TotalGroupsScanned))
 	sb.WriteString(fmt.Sprintf("Policy Drift   : Policy Drift Violations: %d\n", report.Summary.PolicyDriftViolations))
@@ -1224,6 +1270,15 @@ func exportTable(report *audit.AuditReport, out io.Writer) error {
 	}
 	tableSection("DEPLOY TOKENS FINDINGS", [4]string{"OWNER", "TOKEN", "TYPE", "DETAILS"}, rows, sevs)
 	rows, sevs = nil, nil
+	for _, f := range report.AccessTokenFindings {
+		rows = append(rows, [4]string{audit.Label(f.Instance, f.Owner()), f.TokenName, f.TokenType, f.Details})
+		sevs = append(sevs, f.Severity)
+	}
+	tableSection("ACCESS TOKENS FINDINGS", [4]string{"OWNER", "TOKEN", "TYPE", "DETAILS"}, rows, sevs)
+	for _, sk := range report.AccessTokensNotChecked {
+		sb.WriteString(fmt.Sprintf("Access tokens not checked: %s (%s)\n", audit.Label(sk.Instance, sk.TokenType), sk.Reason))
+	}
+	rows, sevs = nil, nil
 	for _, f := range report.GroupSettingFindings {
 		rows = append(rows, [4]string{audit.Label(f.Instance, f.GroupPath), f.Visibility, "2FA " + yesNo(f.RequireTwoFactorAuth), f.Details})
 		sevs = append(sevs, f.Severity)
@@ -1379,4 +1434,28 @@ func safeHref(u string) string {
 		return "#"
 	}
 	return html.EscapeString(strings.TrimSpace(u))
+}
+
+// accessTokenURL links an access token finding to its project, group or user.
+func accessTokenURL(f audit.AccessTokenFinding) string {
+	if f.TokenType == audit.AccessTokenPersonal {
+		return f.UserWebURL
+	}
+	return f.ResourceWebURL
+}
+
+// accessTokenOwnerID is the project or group ID, or the user ID of a
+// personal token.
+func accessTokenOwnerID(f audit.AccessTokenFinding) int64 {
+	if f.TokenType == audit.AccessTokenPersonal {
+		return f.UserID
+	}
+	return f.ResourceID
+}
+
+func orNever(s string) string {
+	if s == "" {
+		return "Never"
+	}
+	return s
 }
