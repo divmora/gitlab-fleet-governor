@@ -48,6 +48,13 @@ policies:
     max_expiration_days: 365
     revoke_expired: true
     revoke_noncompliant: false
+    expiring_within_days: 14
+  access_tokens:
+    allowed_scopes: [read_api, read_repository]
+    require_expires_at: true
+    max_expiration_days: 365
+    max_unused_days: 90
+    expiring_within_days: 14
 `
 	cfg, err := config.Unmarshal([]byte(valid))
 	require.NoError(t, err)
@@ -64,6 +71,11 @@ policies:
 		"scope":           {"deploy_tokens:\n    allowed_scopes: [api]", "policies.deploy_tokens.allowed_scopes[0]"},
 		"max expiration":  {"deploy_tokens:\n    max_expiration_days: -5", "policies.deploy_tokens.max_expiration_days"},
 		"revoke no rules": {"deploy_tokens:\n    revoke_noncompliant: true", "policies.deploy_tokens.revoke_noncompliant"},
+		"deploy expiring": {"deploy_tokens:\n    expiring_within_days: -1", "policies.deploy_tokens.expiring_within_days"},
+		"access scope":    {"access_tokens:\n    allowed_scopes: [read_registery]", "policies.access_tokens.allowed_scopes[0]"},
+		"access max exp":  {"access_tokens:\n    max_expiration_days: 0", "policies.access_tokens.max_expiration_days"},
+		"access unused":   {"access_tokens:\n    max_unused_days: -1", "policies.access_tokens.max_unused_days"},
+		"access expiring": {"access_tokens:\n    expiring_within_days: -1", "policies.access_tokens.expiring_within_days"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg, err := config.Unmarshal([]byte("version: v1\npolicies:\n  " + tc.yaml + "\n"))

@@ -49,6 +49,9 @@ type Client struct {
 	securitySettings      SecuritySettingsService
 	deployKeys            DeployKeysService
 	deployTokens          DeployTokensService
+	projectAccessTokens   ProjectAccessTokensService
+	groupAccessTokens     GroupAccessTokensService
+	personalAccessTokens  PersonalAccessTokensService
 
 	serverTimeMu   sync.RWMutex
 	lastServerTime time.Time
@@ -223,6 +226,21 @@ func WithDeployTokensService(s DeployTokensService) ClientOption {
 	return func(c *Client) { c.deployTokens = s }
 }
 
+// WithProjectAccessTokensService overrides the default ProjectAccessTokensService.
+func WithProjectAccessTokensService(s ProjectAccessTokensService) ClientOption {
+	return func(c *Client) { c.projectAccessTokens = s }
+}
+
+// WithGroupAccessTokensService overrides the default GroupAccessTokensService.
+func WithGroupAccessTokensService(s GroupAccessTokensService) ClientOption {
+	return func(c *Client) { c.groupAccessTokens = s }
+}
+
+// WithPersonalAccessTokensService overrides the default PersonalAccessTokensService.
+func WithPersonalAccessTokensService(s PersonalAccessTokensService) ClientOption {
+	return func(c *Client) { c.personalAccessTokens = s }
+}
+
 // WithMergeRequestsService overrides the default MergeRequestsService.
 func WithMergeRequestsService(s MergeRequestsService) ClientOption {
 	return func(c *Client) { c.mergeRequests = s }
@@ -358,6 +376,15 @@ func NewClient(auth *ResolvedAuth, opts ...ClientOption) (*Client, error) {
 	if c.deployTokens == nil {
 		c.deployTokens = rawClient.DeployTokens
 	}
+	if c.projectAccessTokens == nil {
+		c.projectAccessTokens = rawClient.ProjectAccessTokens
+	}
+	if c.groupAccessTokens == nil {
+		c.groupAccessTokens = rawClient.GroupAccessTokens
+	}
+	if c.personalAccessTokens == nil {
+		c.personalAccessTokens = rawClient.PersonalAccessTokens
+	}
 
 	return c, nil
 }
@@ -426,6 +453,9 @@ func (c *Client) JobTokenScope() JobTokenScopeService                 { return c
 func (c *Client) SecuritySettings() SecuritySettingsService           { return c.securitySettings }
 func (c *Client) DeployKeys() DeployKeysService                       { return c.deployKeys }
 func (c *Client) DeployTokens() DeployTokensService                   { return c.deployTokens }
+func (c *Client) ProjectAccessTokens() ProjectAccessTokensService     { return c.projectAccessTokens }
+func (c *Client) GroupAccessTokens() GroupAccessTokensService         { return c.groupAccessTokens }
+func (c *Client) PersonalAccessTokens() PersonalAccessTokensService   { return c.personalAccessTokens }
 func (c *Client) BaseURL() string                                     { return c.baseURL }
 func (c *Client) RawClient() *gitlab.Client                           { return c.raw }
 

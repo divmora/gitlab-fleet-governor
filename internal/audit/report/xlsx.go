@@ -424,6 +424,7 @@ func (g *XLSXReportGenerator) buildExecutiveSummarySheet(report *audit.AuditRepo
 		{"Protected Tags Compliance Auditor (protected_tags)", report.Summary.ProtectedTagViolations},
 		{"Deploy Keys Auditor (deploy_keys)", report.Summary.DeployKeyViolations},
 		{"Deploy Tokens Auditor (deploy_tokens)", report.Summary.DeployTokenViolations},
+		{"Access Tokens Auditor (access_tokens)", report.Summary.AccessTokenViolations},
 		{"Group Settings Auditor (group_settings)", report.Summary.GroupSettingViolations},
 		{"Policy Drift Auditor (policy_drift)", report.Summary.PolicyDriftViolations},
 	}
@@ -1616,6 +1617,7 @@ var sheetModules = map[string]audit.ModuleName{
 	"Protected Tags":                audit.ModuleProtectedTags,
 	"Deploy Keys":                   audit.ModuleDeployKeys,
 	"Deploy Tokens":                 audit.ModuleDeployTokens,
+	"Access Tokens":                 audit.ModuleAccessTokens,
 	"Group Settings":                audit.ModuleGroupSettings,
 	"Policy Drift":                  audit.ModulePolicyDrift,
 }
@@ -1636,6 +1638,8 @@ func (g *XLSXReportGenerator) emptySheetNote(sheet string) (note string, ran boo
 		return "No findings: group_settings checks the groups in scope, and this audit had none.", true
 	case audit.ModuleDeployTokens:
 		return "No findings: no project or group in scope has deploy tokens.", true
+	case audit.ModuleAccessTokens:
+		return "No findings: no active personal, project or group access tokens were found.", true
 	case audit.ModuleDeployKeys:
 		return "No findings: no project in scope has deploy keys enabled.", true
 	case audit.ModulePolicyDrift:
@@ -1845,6 +1849,10 @@ func (g *XLSXReportGenerator) buildCredentialAndGroupSheets(report *audit.AuditR
 		return err
 	}
 
+	if err := g.buildAccessTokensSheet(report); err != nil {
+		return err
+	}
+
 	groups := make([]xlsxRow, 0, len(report.GroupSettingFindings))
 	for _, f := range report.GroupSettingFindings {
 		groups = append(groups, xlsxRow{
@@ -1853,6 +1861,36 @@ func (g *XLSXReportGenerator) buildCredentialAndGroupSheets(report *audit.AuditR
 		})
 	}
 	return g.buildFindingsSheet("Group Settings", []string{"Group ID", "Group Path", "Group URL", "Visibility", "2FA Required", "Project Creation", "Subgroup Creation", "Status", "Details", "Remediation"}, 2, 7, groups)
+}
+
+// buildAccessTokensSheet writes one row per active access token, followed
+// by the token checks that could not run.
+func (g *XLSXReportGenerator) buildAccessTokensSheet(report *audit.AuditReport) error {
+	rows := make([]xlsxRow, 0, len(report.AccessTokenFindings)+len(report.AccessTokensNotChecked))
+	for _, f := range report.AccessTokenFindings {
+		expires, lastUsed := f.ExpiresAt, f.LastUsedAt
+		if expires == "" {
+			expires = "Never"
+		}
+		if lastUsed == "" {
+			lastUsed = "Never"
+		}
+		url := f.ResourceWebURL
+		if f.TokenType == audit.AccessTokenPersonal {
+			url = f.UserWebURL
+		}
+		rows = append(rows, xlsxRow{
+			values:   []any{f.TokenType, f.Owner(), url, f.TokenName, f.TokenID, f.UserID, f.AccessRoleName, strings.Join(f.Scopes, ", "), f.CreatedAt, lastUsed, expires, string(f.Severity), f.Details, f.Remediation, audit.SeverityAdjustmentReason(f.OriginalSeverity, f.ProjectStatus)},
+			severity: f.Severity, url: url, instance: f.Instance,
+		})
+	}
+	for _, sk := range report.AccessTokensNotChecked {
+		rows = append(rows, xlsxRow{
+			values:   []any{sk.TokenType, "", "", "", "", "", "", "", "", "", "", "NOT CHECKED", sk.Reason, "Run the audit with an administrator token to check personal access tokens", ""},
+			severity: audit.SeverityInfo, instance: sk.Instance,
+		})
+	}
+	return g.buildFindingsSheet("Access Tokens", []string{"Token Type", "Owner", "Owner URL", "Token Name", "Token ID", "User ID", "Role", "Scopes", "Created", "Last Used", "Expires", "Status", "Details", "Remediation", "Severity Adjustment"}, 2, 11, rows)
 }
 
 // buildPolicyDriftSheet writes one row per resource and policy section,

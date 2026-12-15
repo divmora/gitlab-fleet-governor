@@ -256,6 +256,15 @@ export interface BranchMergeRuleConfig {
   merge_when_pipeline_succeeds?: boolean;
 }
 
+/** Rules for the read-only access_tokens audit module. `run` ignores them. */
+export interface AccessTokensConfig {
+  allowed_scopes?: string[];
+  require_expires_at?: boolean;
+  max_expiration_days?: number;
+  max_unused_days?: number;
+  expiring_within_days?: number;
+}
+
 export interface PolicyModules {
   push_rules?: PushRulesConfig;
   repository_files?: RepositoryFileItem[];
@@ -272,6 +281,7 @@ export interface PolicyModules {
   compliance?: ComplianceConfig;
   webhooks?: WebhookItem[];
   members?: MembersConfig;
+  access_tokens?: AccessTokensConfig;
 }
 
 export interface PolicyConfig {

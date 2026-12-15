@@ -303,6 +303,12 @@ func (a *DeployTokensAuditor) evaluate(tokens []*gitlab.DeployToken, cfg *config
 				severity = worst(severity, SeverityLow)
 				violations = append(violations, fmt.Sprintf("Deploy token expires %s, more than %d days from now", expires, *policy.MaxExpirationDays))
 				fixes = append(fixes, "Replace it with a shorter-lived token")
+			} else if policy != nil && policy.ExpiringWithinDays != nil && *policy.ExpiringWithinDays > 0 {
+				if days := daysUntil(now, *t.ExpiresAt); days <= *policy.ExpiringWithinDays {
+					severity = worst(severity, SeverityLow)
+					violations = append(violations, fmt.Sprintf("Deploy token expires %s, in %d days", expires, days))
+					fixes = append(fixes, "Create a replacement token before it expires and update the places that use it")
+				}
 			}
 		}
 

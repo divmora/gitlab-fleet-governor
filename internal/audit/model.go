@@ -35,6 +35,7 @@ const (
 	ModuleProtectedTags         ModuleName = "protected_tags"
 	ModuleDeployKeys            ModuleName = "deploy_keys"
 	ModuleDeployTokens          ModuleName = "deploy_tokens"
+	ModuleAccessTokens          ModuleName = "access_tokens"
 	ModuleGroupSettings         ModuleName = "group_settings"
 	ModulePolicyDrift           ModuleName = "policy_drift"
 )
@@ -50,6 +51,7 @@ func AllModuleNames() []string {
 		string(ModuleProtectedTags),
 		string(ModuleDeployKeys),
 		string(ModuleDeployTokens),
+		string(ModuleAccessTokens),
 		string(ModuleGroupSettings),
 		string(ModulePolicyDrift),
 	}
@@ -284,6 +286,65 @@ type DeployTokenFinding struct {
 	Remediation      string   `json:"remediation"`
 }
 
+// AccessTokenFinding captures the audit of one personal, project or group
+// access token. GitLab never returns the token value, so none is stored.
+type AccessTokenFinding struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance string `json:"instance,omitempty"`
+	// TokenType is "personal", "project" or "group".
+	TokenType string `json:"token_type"`
+	TokenID   int64  `json:"token_id"`
+	TokenName string `json:"token_name"`
+	// ResourceID, ResourcePath and ResourceWebURL name the project or group
+	// a project or group access token belongs to. Empty for personal tokens.
+	ResourceID     int64  `json:"resource_id,omitempty"`
+	ResourcePath   string `json:"resource_path,omitempty"`
+	ResourceWebURL string `json:"resource_web_url,omitempty"`
+	ProjectStatus  string `json:"project_status,omitempty"`
+	// UserID is the token's user: the owner of a personal token, or the bot
+	// user GitLab created for a project or group access token.
+	UserID     int64  `json:"user_id"`
+	Username   string `json:"username,omitempty"`
+	UserState  string `json:"user_state,omitempty"`
+	UserWebURL string `json:"user_web_url,omitempty"`
+	// AccessLevel is the role of a project or group access token.
+	AccessLevel    int      `json:"access_level,omitempty"`
+	AccessRoleName string   `json:"access_role_name,omitempty"`
+	Scopes         []string `json:"scopes"`
+	CreatedAt      string   `json:"created_at,omitempty"`
+	LastUsedAt     string   `json:"last_used_at,omitempty"`
+	ExpiresAt      string   `json:"expires_at,omitempty"`
+	Severity       Severity `json:"severity"`
+	// OriginalSeverity is the severity before it was lowered because the
+	// project is archived, pending deletion or inactive. Empty when unchanged.
+	OriginalSeverity Severity `json:"original_severity,omitempty"`
+	Violations       []string `json:"violations,omitempty"`
+	Details          string   `json:"details"`
+	Remediation      string   `json:"remediation"`
+}
+
+// Owner names who holds the token: the user for a personal token, the
+// project or group path otherwise.
+func (f AccessTokenFinding) Owner() string {
+	if f.TokenType == AccessTokenPersonal {
+		if f.Username != "" {
+			return "@" + f.Username
+		}
+		return fmt.Sprintf("user %d", f.UserID)
+	}
+	return f.ResourcePath
+}
+
+// AccessTokenSkip records an access token check that the audit could not
+// run, such as personal access tokens without an administrator token. It is
+// not a pass.
+type AccessTokenSkip struct {
+	// Instance names the GitLab instance in a multi-instance audit.
+	Instance  string `json:"instance,omitempty"`
+	TokenType string `json:"token_type"`
+	Reason    string `json:"reason"`
+}
+
 // GroupSettingFinding captures the security audit of one group's settings.
 type GroupSettingFinding struct {
 	// Instance names the GitLab instance in a multi-instance audit.
@@ -354,6 +415,7 @@ type SummaryMetrics struct {
 	ProtectedTagViolations       int              `json:"protected_tag_violations"`
 	DeployKeyViolations          int              `json:"deploy_key_violations"`
 	DeployTokenViolations        int              `json:"deploy_token_violations"`
+	AccessTokenViolations        int              `json:"access_token_violations"`
 	GroupSettingViolations       int              `json:"group_setting_violations"`
 	PolicyDriftViolations        int              `json:"policy_drift_violations"`
 	TotalGroupsScanned           int              `json:"total_groups_scanned,omitempty"`
@@ -407,6 +469,8 @@ type AuditReport struct {
 	ProtectedTagFindings      []ProtectedTagFinding         `json:"protected_tag_findings,omitempty"`
 	DeployKeyFindings         []DeployKeyFinding            `json:"deploy_key_findings,omitempty"`
 	DeployTokenFindings       []DeployTokenFinding          `json:"deploy_token_findings,omitempty"`
+	AccessTokenFindings       []AccessTokenFinding          `json:"access_token_findings,omitempty"`
+	AccessTokensNotChecked    []AccessTokenSkip             `json:"access_tokens_not_checked,omitempty"`
 	GroupSettingFindings      []GroupSettingFinding         `json:"group_setting_findings,omitempty"`
 	PolicyDriftFindings       []PolicyDriftFinding          `json:"policy_drift_findings,omitempty"`
 	PolicyDriftNotChecked     []PolicyDriftSkip             `json:"policy_drift_not_checked,omitempty"`
@@ -669,7 +733,17 @@ func (r *AuditReport) ComputeSummary() {
 		}
 	}
 	r.Summary.ModuleViolations[string(ModuleDeployKeys)] = r.Summary.DeployKeyViolations
+	r.Summary.AccessTokenViolations = 0
+	for _, f := range r.AccessTokenFindings {
+		if countSeverity(f.Severity) {
+			r.Summary.AccessTokenViolations++
+			if f.TokenType == AccessTokenProject {
+				nonCompliantProjects[projectKey(f.Instance, f.ResourceID)] = struct{}{}
+			}
+		}
+	}
 	r.Summary.ModuleViolations[string(ModuleDeployTokens)] = r.Summary.DeployTokenViolations
+	r.Summary.ModuleViolations[string(ModuleAccessTokens)] = r.Summary.AccessTokenViolations
 	r.Summary.PolicyDriftViolations = 0
 	for _, f := range r.PolicyDriftFindings {
 		if countSeverity(f.Severity) {
@@ -695,6 +769,9 @@ func (r *AuditReport) ComputeSummary() {
 	incompleteGroups := make(map[string]struct{})
 	for _, e := range r.AuditErrors {
 		key := projectKey(e.Instance, e.ResourceID)
+		if e.ResourceType == "instance" {
+			continue
+		}
 		if e.ResourceType == "group" {
 			incompleteGroups[key] = struct{}{}
 		} else {
@@ -840,6 +917,19 @@ func (r *AuditReport) SortFindings() {
 			return a.OwnerPath < b.OwnerPath
 		}
 		return a.TokenName < b.TokenName
+	})
+	sort.Slice(r.AccessTokenFindings, func(i, j int) bool {
+		a, b := r.AccessTokenFindings[i], r.AccessTokenFindings[j]
+		if a.TokenType != b.TokenType {
+			return accessTokenTypeRank(a.TokenType) < accessTokenTypeRank(b.TokenType)
+		}
+		if a.Owner() != b.Owner() {
+			return a.Owner() < b.Owner()
+		}
+		if a.TokenName != b.TokenName {
+			return a.TokenName < b.TokenName
+		}
+		return a.TokenID < b.TokenID
 	})
 	sort.Slice(r.GroupSettingFindings, func(i, j int) bool {
 		return r.GroupSettingFindings[i].GroupPath < r.GroupSettingFindings[j].GroupPath
@@ -1120,4 +1210,16 @@ func AdjustSeverityForProject(base Severity, isArchived, isInactive bool) Severi
 		}
 	}
 	return base
+}
+
+// accessTokenTypeRank orders access token findings: personal, group, project.
+func accessTokenTypeRank(t string) int {
+	switch t {
+	case AccessTokenPersonal:
+		return 0
+	case AccessTokenGroup:
+		return 1
+	default:
+		return 2
+	}
 }

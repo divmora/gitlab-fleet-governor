@@ -76,6 +76,15 @@ policies:
     require_expires_at: true
     max_expiration_days: 365
     revoke_expired: true
+    expiring_within_days: 14
+
+  # 0d. Access tokens (read-only audit; `run` ignores this section)
+  access_tokens:
+    allowed_scopes: ["read_api", "read_repository"]
+    require_expires_at: true
+    max_expiration_days: 365
+    max_unused_days: 90
+    expiring_within_days: 14
 
   # 1. Push Rules
   push_rules:

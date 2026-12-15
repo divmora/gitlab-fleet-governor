@@ -32,6 +32,9 @@ type GitLabClient interface {
 	SecuritySettings() SecuritySettingsService
 	DeployKeys() DeployKeysService
 	DeployTokens() DeployTokensService
+	ProjectAccessTokens() ProjectAccessTokensService
+	GroupAccessTokens() GroupAccessTokensService
+	PersonalAccessTokens() PersonalAccessTokensService
 
 	// BaseURL returns the configured base URL for the client.
 	BaseURL() string
@@ -226,3 +229,12 @@ type DeployKeysService = gitlab.DeployKeysServiceInterface
 
 // DeployTokensService manages project and group deploy tokens.
 type DeployTokensService = gitlab.DeployTokensServiceInterface
+
+// ProjectAccessTokensService reads project access tokens.
+type ProjectAccessTokensService = gitlab.ProjectAccessTokensServiceInterface
+
+// GroupAccessTokensService reads group access tokens.
+type GroupAccessTokensService = gitlab.GroupAccessTokensServiceInterface
+
+// PersonalAccessTokensService reads personal access tokens.
+type PersonalAccessTokensService = gitlab.PersonalAccessTokensServiceInterface

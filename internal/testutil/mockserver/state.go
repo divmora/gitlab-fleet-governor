@@ -23,6 +23,11 @@ type State struct {
 	// Deploy keys (per project) and deploy tokens (per project or group)
 	deploy *deployState
 
+	// Personal, project and group access tokens, and the user GET /user
+	// returns (0: any user)
+	accessTokens  *accessTokenState
+	currentUserID int64
+
 	// Projects: key is project ID
 	projects          map[int64]*gitlab.Project
 	projectByPath     map[string]int64 // path_with_namespace -> ID

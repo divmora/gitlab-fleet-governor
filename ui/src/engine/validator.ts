@@ -367,6 +367,30 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
       });
     }
 
+    // Access tokens (audit only)
+    if (p.access_tokens) {
+      const at = p.access_tokens;
+      const scopes = ['api', 'read_api', 'read_user', 'read_repository', 'write_repository', 'read_registry', 'write_registry', 'read_virtual_registry', 'write_virtual_registry', 'create_runner', 'manage_runner', 'k8s_proxy', 'ai_features', 'self_rotate', 'read_service_ping', 'sudo', 'admin_mode'];
+      if (Array.isArray(at.allowed_scopes)) {
+        at.allowed_scopes.forEach((s: string, idx: number) => {
+          if (!scopes.includes(s)) {
+            errors.push({ path: `policies.access_tokens.allowed_scopes[${idx}]`, message: `Unknown access token scope '${s}'.`, severity: 'error' });
+          }
+        });
+        if (at.allowed_scopes.includes('sudo') || at.allowed_scopes.includes('admin_mode')) {
+          warnings.push({ path: 'policies.access_tokens.allowed_scopes', message: 'Allowing sudo or admin_mode lets tokens act as other users or as an administrator.', severity: 'warning' });
+        }
+      }
+      if (at.max_expiration_days !== undefined && at.max_expiration_days < 1) {
+        errors.push({ path: 'policies.access_tokens.max_expiration_days', message: 'max_expiration_days must be at least 1.', severity: 'error' });
+      }
+      for (const field of ['max_unused_days', 'expiring_within_days'] as const) {
+        if (at[field] !== undefined && (at[field] as number) < 0) {
+          errors.push({ path: `policies.access_tokens.${field}`, message: `${field} must be 0 or more.`, severity: 'error' });
+        }
+      }
+    }
+
     // Members
     if (p.members) {
       if (p.members.max_access_level !== undefined && !VALID_ACCESS_LEVELS.includes(p.members.max_access_level)) {
