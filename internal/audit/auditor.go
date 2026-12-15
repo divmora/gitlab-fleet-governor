@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -70,6 +71,7 @@ type Auditor struct {
 	protectedTagAud      ProtectedTagsModuleAuditor
 	deployKeysAud        *DeployKeysAuditor
 	deployTokensAud      *DeployTokensAuditor
+	accessTokensAud      *AccessTokensAuditor
 	groupSettingsAud     *GroupSettingsAuditor
 	policyDriftAud       *PolicyDriftAuditor
 	instanceUsersAud     *InstanceUsersAuditor
@@ -312,6 +314,7 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 
 	a.deployKeysAud = NewDeployKeysAuditor()
 	a.deployTokensAud = NewDeployTokensAuditor()
+	a.accessTokensAud = NewAccessTokensAuditor()
 	a.groupSettingsAud = NewGroupSettingsAuditor()
 	a.policyDriftAud = NewPolicyDriftAuditor()
 	a.instanceUsersAud = NewInstanceUsersAuditor()
@@ -420,6 +423,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	var authUser *UserInfo
 	var auditedBy string
 	var currentUser *gitlab.User
+	isAdmin := false
 	if a.client != nil && a.client.Users() != nil {
 		var err error
 		currentUser, _, err = a.client.Users().CurrentUser(gitlab.WithContext(ctx))
@@ -457,6 +461,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 				"username", currentUser.Username,
 				"id", currentUser.ID,
 			)
+			isAdmin = currentUser.IsAdmin
 			a.warnInvisibleEmailServiceAccounts(currentUser.IsAdmin, currentUser.Email)
 		}
 	}
@@ -485,6 +490,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		ProtectedTagFindings:      make([]ProtectedTagFinding, 0),
 		DeployKeyFindings:         make([]DeployKeyFinding, 0),
 		DeployTokenFindings:       make([]DeployTokenFinding, 0),
+		AccessTokenFindings:       make([]AccessTokenFinding, 0),
 		GroupSettingFindings:      make([]GroupSettingFinding, 0),
 		PolicyDriftFindings:       make([]PolicyDriftFinding, 0),
 		PolicyDriftNotChecked:     driftSkipped,
@@ -509,6 +515,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	}
 
 	if len(projects) == 0 {
+		a.auditPersonalAccessTokens(ctx, isAdmin, report)
 		report.Duration = time.Since(startTime)
 		report.DurationString = report.Duration.Round(time.Millisecond).String()
 		report.tagInstance(a.instance)
@@ -535,7 +542,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 			defer func() { <-sem }()
 
 			uFindings, bFindings, eFindings, rFindings, fFindings, tFindings, modErrs := a.auditSingleProject(ctx, p)
-			kFindings, kTokens, credErrs := a.auditProjectCredentials(ctx, p)
+			kFindings, kTokens, aTokens, credErrs := a.auditProjectCredentials(ctx, p)
 			var dFindings []PolicyDriftFinding
 			if len(a.driftSections) > 0 {
 				dFindings = a.policyDriftAud.AuditProject(ctx, a.client, p, a.policyCfg, a.driftSections)
@@ -574,12 +581,17 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 			}
 			report.DeployKeyFindings = append(report.DeployKeyFindings, kFindings...)
 			report.DeployTokenFindings = append(report.DeployTokenFindings, kTokens...)
+			report.AccessTokenFindings = append(report.AccessTokenFindings, aTokens...)
 			report.PolicyDriftFindings = append(report.PolicyDriftFindings, dFindings...)
 			mu.Unlock()
 		}(proj)
 	}
 
 	wg.Wait()
+
+	// Personal access tokens are checked once per instance, after the
+	// project and group tokens they would otherwise repeat.
+	a.auditPersonalAccessTokens(ctx, isAdmin, report)
 
 	// 3. Populate fleet-wide user directory
 	if reg != nil {
@@ -727,11 +739,12 @@ func groupAuditError(g *discovery.TargetGroup, module ModuleName, err error) Aud
 	return ae
 }
 
-// auditProjectCredentials runs the deploy key and deploy token modules on
-// one project.
-func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.TargetProject) ([]DeployKeyFinding, []DeployTokenFinding, []moduleError) {
+// auditProjectCredentials runs the deploy key, deploy token and access token
+// modules on one project.
+func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.TargetProject) ([]DeployKeyFinding, []DeployTokenFinding, []AccessTokenFinding, []moduleError) {
 	var keys []DeployKeyFinding
 	var tokens []DeployTokenFinding
+	var access []AccessTokenFinding
 	var errs []moduleError
 	if a.isModuleActive(string(ModuleDeployKeys)) && a.deployKeysAud != nil {
 		f, err := a.deployKeysAud.AuditProject(ctx, a.client, p, a.policyCfg)
@@ -747,7 +760,39 @@ func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.Targ
 		}
 		tokens = f
 	}
-	return keys, tokens, errs
+	if a.isModuleActive(string(ModuleAccessTokens)) && a.accessTokensAud != nil {
+		f, err := a.accessTokensAud.AuditProject(ctx, a.client, p, a.policyCfg)
+		if err != nil {
+			errs = append(errs, moduleError{ModuleAccessTokens, err})
+		}
+		access = f
+	}
+	return keys, tokens, access, errs
+}
+
+// auditPersonalAccessTokens runs the access_tokens module's instance-wide
+// personal token check. Without an administrator token it is recorded as
+// not checked, not as a pass; a failure is an audit error on the instance.
+func (a *Auditor) auditPersonalAccessTokens(ctx context.Context, isAdmin bool, report *AuditReport) {
+	if !a.isModuleActive(string(ModuleAccessTokens)) || a.accessTokensAud == nil {
+		return
+	}
+	f, err := a.accessTokensAud.AuditPersonal(ctx, a.client, isAdmin, a.policyCfg)
+	var skip *ErrPersonalTokensNotChecked
+	switch {
+	case errors.As(err, &skip):
+		slog.Warn("Personal access tokens not checked", "reason", skip.Reason)
+		report.AccessTokensNotChecked = append(report.AccessTokensNotChecked, AccessTokenSkip{TokenType: AccessTokenPersonal, Reason: skip.Reason})
+	case err != nil:
+		slog.Warn("Personal access token audit failed; its findings are missing from the report", "error", err)
+		ae := AuditError{ResourceType: "instance", ResourcePath: "personal access tokens", Module: string(ModuleAccessTokens), Error: err.Error()}
+		if a.client != nil {
+			ae.ResourceWebURL = strings.TrimSuffix(strings.TrimSuffix(a.client.BaseURL(), "/"), "/api/v4")
+		}
+		report.AuditErrors = append(report.AuditErrors, ae)
+	default:
+		report.AccessTokenFindings = append(report.AccessTokenFindings, f...)
+	}
 }
 
 // auditGroups runs the group-level modules over the discovered groups.
@@ -756,8 +801,9 @@ func (a *Auditor) auditProjectCredentials(ctx context.Context, p *discovery.Targ
 func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGroup, report *AuditReport) error {
 	settings := a.isModuleActive(string(ModuleGroupSettings)) && a.groupSettingsAud != nil
 	tokens := a.isModuleActive(string(ModuleDeployTokens)) && a.deployTokensAud != nil
+	access := a.isModuleActive(string(ModuleAccessTokens)) && a.accessTokensAud != nil
 	drift := len(a.driftSections) > 0 && a.policyDriftAud != nil
-	if !settings && !tokens && !drift {
+	if !settings && !tokens && !access && !drift {
 		return nil
 	}
 	for _, g := range groups {
@@ -780,6 +826,15 @@ func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGro
 				report.AuditErrors = append(report.AuditErrors, groupAuditError(g, ModuleDeployTokens, err))
 			} else {
 				report.DeployTokenFindings = append(report.DeployTokenFindings, f...)
+			}
+		}
+		if access {
+			f, err := a.accessTokensAud.AuditGroup(ctx, a.client, g, a.policyCfg)
+			if err != nil {
+				slog.Warn("Group access token audit failed", "group", g.FullPath, "error", err)
+				report.AuditErrors = append(report.AuditErrors, groupAuditError(g, ModuleAccessTokens, err))
+			} else {
+				report.AccessTokenFindings = append(report.AccessTokenFindings, f...)
 			}
 		}
 		if drift {

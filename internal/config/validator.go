@@ -382,6 +382,7 @@ func validatePolicies(p *PoliciesConfig, prefix string, errs *ValidationErrors, 
 	validateDeployKeys(p.DeployKeys, prefix+".deploy_keys", errs)
 	validateDeployTokens(p.DeployTokens, prefix+".deploy_tokens", errs)
 	validateInstanceUsers(p.InstanceUsers, prefix+".instance_users", errs)
+	validateAccessTokens(p.AccessTokens, prefix+".access_tokens", errs)
 	validateSecretPushProtection(p.SecretPushProtection, prefix+".secret_push_protection", errs)
 
 	if p.PushRules != nil {

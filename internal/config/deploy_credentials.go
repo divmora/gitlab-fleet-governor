@@ -54,6 +54,11 @@ type DeployTokensConfig struct {
 	// from now non-compliant.
 	MaxExpirationDays *int `yaml:"max_expiration_days,omitempty" json:"max_expiration_days,omitempty"`
 
+	// ExpiringWithinDays makes the audit report tokens that expire within
+	// this many days, so they can be replaced in time. Audit only: such
+	// tokens are not revoked.
+	ExpiringWithinDays *int `yaml:"expiring_within_days,omitempty" json:"expiring_within_days,omitempty"`
+
 	// RevokeExpired revokes tokens that have expired. Otherwise they are
 	// reported.
 	RevokeExpired *bool `yaml:"revoke_expired,omitempty" json:"revoke_expired,omitempty"`
@@ -125,6 +130,9 @@ func validateDeployTokens(d *DeployTokensConfig, prefix string, errs *Validation
 	}
 	if d.MaxExpirationDays != nil && *d.MaxExpirationDays <= 0 {
 		add("max_expiration_days", "must be at least 1", *d.MaxExpirationDays)
+	}
+	if d.ExpiringWithinDays != nil && *d.ExpiringWithinDays < 0 {
+		add("expiring_within_days", "must be 0 or more", *d.ExpiringWithinDays)
 	}
 	if d.RevokeNoncompliant != nil && *d.RevokeNoncompliant && len(d.AllowedScopes) == 0 &&
 		(d.RequireExpiresAt == nil || !*d.RequireExpiresAt) && d.MaxExpirationDays == nil {

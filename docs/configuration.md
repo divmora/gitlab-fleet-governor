@@ -694,11 +694,30 @@ policies:
     max_expiration_days: 365
     revoke_expired: true         # otherwise expired tokens are only reported
     revoke_noncompliant: false   # true revokes tokens that break the rules above
+    expiring_within_days: 14     # audit only: report tokens that expire within 14 days (LOW)
 ```
 
 Without the `revoke_*` options, every finding is reported as `AUDIT` and nothing is changed. Valid scopes: `read_repository`, `read_registry`, `write_registry`, `read_package_registry`, `write_package_registry`, `read_virtual_registry`, `write_virtual_registry`.
 
-### 18. `instance_users`
+`expiring_within_days` is read only by the `deploy_tokens` audit module, so tokens can be replaced before they expire. It is off unless set, and `run` never revokes a token for it.
+
+### 18. `access_tokens`
+
+Rules for personal, project and group access tokens, checked by the read-only `access_tokens` audit module (see [Audit Modules](operations.md#8b-access-tokens-access_tokens)). `run` ignores this section: tokens are never created, rotated or revoked. The module also runs without this section, with the defaults below.
+
+```yaml
+policies:
+  access_tokens:
+    allowed_scopes: [read_api, read_repository]  # any other scope is HIGH
+    require_expires_at: true     # default true: tokens without an expiry date are MEDIUM
+    max_expiration_days: 365     # expiry further ahead is LOW (off unless set)
+    max_unused_days: 90          # default 90: unused for longer, or never used and older, is MEDIUM; 0 turns it off
+    expiring_within_days: 14     # default 14: expiry within this many days is LOW; 0 turns it off
+```
+
+Valid scopes: `api`, `read_api`, `read_user`, `read_repository`, `write_repository`, `read_registry`, `write_registry`, `read_virtual_registry`, `write_virtual_registry`, `create_runner`, `manage_runner`, `k8s_proxy`, `ai_features`, `self_rotate`, `read_service_ping`, `sudo`, `admin_mode`.
+
+### 19. `instance_users`
 
 Settings for the read-only `instance_users` audit module, which lists the instance's administrators, external users and active users without two-factor authentication. `run` ignores this section. The module needs an administrator token on a self-managed or Dedicated instance; on GitLab.com or with any other token it is reported as "Not checked". See [Instance Users](operations.md#11-instance-users-instance_users).
 

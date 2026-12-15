@@ -288,6 +288,13 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	for _, f := range rep.DeployTokenFindings {
 		add(f.Severity, f.Instance, f.OwnerPath, "deploy_tokens", f.TokenName+": "+f.Details)
 	}
+	for _, f := range rep.AccessTokenFindings {
+		add(f.Severity, f.Instance, f.Owner(), "access_tokens", f.TokenType+" token "+f.TokenName+": "+f.Details)
+	}
+	for _, sk := range rep.AccessTokensNotChecked {
+		s.add(Item{Severity: config.NotifyWarning, Target: label(sk.Instance, sk.TokenType+" access tokens"), Source: "access_tokens",
+			Message: "not checked: " + sk.Reason})
+	}
 	for _, f := range rep.GroupSettingFindings {
 		add(f.Severity, f.Instance, f.GroupPath, "group_settings", f.Details)
 	}
@@ -300,6 +307,11 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	// A failed check is not a violation, but its findings are missing, so
 	// the audit is incomplete for that resource (#160).
 	s.Failed = rep.Summary.IncompleteProjectsCount + rep.Summary.IncompleteGroupsCount
+	for _, e := range rep.AuditErrors {
+		if e.ResourceType == "instance" {
+			s.Failed++
+		}
+	}
 	for _, e := range rep.AuditErrors {
 		s.add(Item{Severity: config.NotifyWarning, Target: label(e.Instance, e.ResourcePath), Source: e.Module,
 			Message: "check failed, findings missing: " + e.Error})

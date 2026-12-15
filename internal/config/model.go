@@ -322,6 +322,11 @@ type PoliciesConfig struct {
 	// DeployTokens governs project and group deploy tokens.
 	DeployTokens *DeployTokensConfig `yaml:"deploy_tokens,omitempty" json:"deploy_tokens,omitempty"`
 
+	// AccessTokens sets the rules the read-only access_tokens audit module
+	// checks personal, project and group access tokens against. `run`
+	// ignores it.
+	AccessTokens *AccessTokensConfig `yaml:"access_tokens,omitempty" json:"access_tokens,omitempty"`
+
 	// JobTokenScope configures which projects and groups may use their CI/CD
 	// job tokens to access each targeted project.
 	JobTokenScope *JobTokenScopeConfig `yaml:"job_token_scope,omitempty" json:"job_token_scope,omitempty"`

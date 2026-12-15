@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/audit"
@@ -230,6 +231,12 @@ var sarifRules = map[string]sarifRuleInfo{
 		full:  "A deploy token never expires, expires too far ahead, has expired without being revoked, or has scopes the policy does not allow.",
 		help:  "Revoke the token and issue one with an expiry date and only the allowed scopes.",
 	},
+	"access_tokens/access_token": {
+		name:  "AccessTokenRisk",
+		short: "Access token is risky",
+		full:  "A personal, project or group access token has administrator or write scopes, scopes the policy does not allow, no expiry, an expiry too far ahead or soon, or has not been used for a long time.",
+		help:  "Revoke unused tokens, and replace the rest with tokens that expire and have only the scopes they need.",
+	},
 	"group_settings/group_security": {
 		name:  "GroupSecuritySettings",
 		short: "Group security settings are weak",
@@ -380,6 +387,14 @@ func buildSARIFRun(rep *audit.AuditReport) sarifRun {
 			Message:    sarifMessage{Text: fmt.Sprintf("%s was not checked: %s", s.Module, s.Reason)},
 			Descriptor: &sarifDescriptorRef{ID: s.Module},
 			Properties: compactProps(map[string]any{"instance": s.Instance}),
+		})
+	}
+	for _, s := range rep.AccessTokensNotChecked {
+		inv.ToolConfigurationNotifications = append(inv.ToolConfigurationNotifications, sarifNotification{
+			Level:      "warning",
+			Message:    sarifMessage{Text: fmt.Sprintf("access_tokens did not check %s access tokens: %s", s.TokenType, s.Reason)},
+			Descriptor: &sarifDescriptorRef{ID: "access_tokens/access_token"},
+			Properties: compactProps(map[string]any{"instance": s.Instance, "token_type": s.TokenType}),
 		})
 	}
 	run.Invocations = []sarifInvocation{inv}
@@ -535,6 +550,23 @@ func collectSARIFFindings(rep *audit.AuditReport) []sarifFinding {
 			webURL: f.OwnerWebURL, status: f.ProjectStatus, severity: f.Severity, original: f.OriginalSeverity,
 			details: f.Details, violations: f.Violations, remediation: f.Remediation,
 			extra: map[string]any{"token_name": f.TokenName, "token_username": f.Username, "scopes": f.Scopes},
+		})
+	}
+	for _, f := range rep.AccessTokenFindings {
+		resourceType, resourcePath, webURL := f.TokenType, f.ResourcePath, f.ResourceWebURL
+		if f.TokenType == audit.AccessTokenPersonal {
+			resourceType, resourcePath, webURL = "user", f.Username, f.UserWebURL
+			if resourcePath == "" {
+				resourcePath = "users/" + strconv.FormatInt(f.UserID, 10)
+			}
+		}
+		add(sarifFinding{
+			instance: f.Instance, module: string(audit.ModuleAccessTokens), ruleType: "access_token",
+			resourceType: resourceType, resourcePath: resourcePath, entity: []string{f.TokenType + "_access_tokens", strconv.FormatInt(f.TokenID, 10)},
+			webURL: webURL, status: f.ProjectStatus, severity: f.Severity, original: f.OriginalSeverity,
+			details: f.Details, violations: f.Violations, remediation: f.Remediation,
+			extra: map[string]any{"token_type": f.TokenType, "token_id": f.TokenID, "token_name": f.TokenName, "user_id": f.UserID, "username": f.Username,
+				"scopes": f.Scopes, "last_used_at": f.LastUsedAt, "expires_at": f.ExpiresAt, "access_role": f.AccessRoleName},
 		})
 	}
 	for _, f := range rep.GroupSettingFindings {
@@ -716,6 +748,11 @@ func sarifBaseURIs(rep *audit.AuditReport) map[string]string {
 	}
 	for _, f := range rep.DeployTokenFindings {
 		try(f.Instance, f.OwnerWebURL, f.OwnerPath)
+	}
+	for _, f := range rep.AccessTokenFindings {
+		if f.TokenType != audit.AccessTokenPersonal {
+			try(f.Instance, f.ResourceWebURL, f.ResourcePath)
+		}
 	}
 	for _, f := range rep.GroupSettingFindings {
 		try(f.Instance, f.GroupWebURL, f.GroupPath)

@@ -42,6 +42,12 @@ func (r *AuditReport) tagInstance(name string) {
 	for i := range r.DeployTokenFindings {
 		r.DeployTokenFindings[i].Instance = name
 	}
+	for i := range r.AccessTokenFindings {
+		r.AccessTokenFindings[i].Instance = name
+	}
+	for i := range r.AccessTokensNotChecked {
+		r.AccessTokensNotChecked[i].Instance = name
+	}
 	for i := range r.GroupSettingFindings {
 		r.GroupSettingFindings[i].Instance = name
 	}
@@ -92,6 +98,7 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		ProtectedTagFindings:      make([]ProtectedTagFinding, 0),
 		DeployKeyFindings:         make([]DeployKeyFinding, 0),
 		DeployTokenFindings:       make([]DeployTokenFinding, 0),
+		AccessTokenFindings:       make([]AccessTokenFinding, 0),
 		GroupSettingFindings:      make([]GroupSettingFinding, 0),
 		PolicyDriftFindings:       make([]PolicyDriftFinding, 0),
 		InstanceUserFindings:      make([]InstanceUserFinding, 0),
@@ -147,6 +154,8 @@ func MergeReports(results []InstanceResult, startedAt time.Time) *AuditReport {
 		merged.ProtectedTagFindings = append(merged.ProtectedTagFindings, r.ProtectedTagFindings...)
 		merged.DeployKeyFindings = append(merged.DeployKeyFindings, r.DeployKeyFindings...)
 		merged.DeployTokenFindings = append(merged.DeployTokenFindings, r.DeployTokenFindings...)
+		merged.AccessTokenFindings = append(merged.AccessTokenFindings, r.AccessTokenFindings...)
+		merged.AccessTokensNotChecked = append(merged.AccessTokensNotChecked, r.AccessTokensNotChecked...)
 		merged.GroupSettingFindings = append(merged.GroupSettingFindings, r.GroupSettingFindings...)
 		merged.PolicyDriftFindings = append(merged.PolicyDriftFindings, r.PolicyDriftFindings...)
 		merged.PolicyDriftNotChecked = append(merged.PolicyDriftNotChecked, r.PolicyDriftNotChecked...)
