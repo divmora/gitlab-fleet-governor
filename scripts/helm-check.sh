@@ -37,6 +37,22 @@ if helm template ci "$CHART" --set cronJobs.audit.enabled=false --set cronJobs.e
   exit 1
 fi
 
+echo "==> token from the policy makes GITLAB_TOKEN optional"
+token_optional() { grep -A5 'name: GITLAB_TOKEN$' "$1" | grep -c 'optional: true' || true; }
+helm template ci "$CHART" -f "$CHART/ci/default-values.yaml" > "$OUT/token-in-secret.yaml"
+helm template ci "$CHART" --set secret.gitlabTokenFromPolicy=true > "$OUT/token-from-policy.yaml"
+helm template ci "$CHART" -f "$CHART/ci/secret-references-values.yaml" > "$OUT/secret-refs.yaml"
+if [[ "$(token_optional "$OUT/token-in-secret.yaml")" != 0 ]]; then
+  echo "GITLAB_TOKEN must stay required when the Secret holds the token" >&2
+  exit 1
+fi
+for f in token-from-policy secret-refs; do
+  if [[ "$(token_optional "$OUT/$f.yaml")" == 0 ]]; then
+    echo "$f: GITLAB_TOKEN should be optional when the policy holds the token" >&2
+    exit 1
+  fi
+done
+
 if helm template ci "$CHART" -f "$CHART/ci/webhook-values.yaml" --set secret.webhookSecret= > /dev/null 2>&1; then
   echo "expected webhook.enabled without secret.webhookSecret to fail" >&2
   exit 1
@@ -62,4 +78,13 @@ if [[ -n "${GFG_BIN:-}" ]]; then
   "$GFG_BIN" validate --config="$OUT/policy.yaml"
 else
   go run ./cmd/gitlab-fleet-governor validate --config="$OUT/policy.yaml"
+fi
+
+echo "==> secret references example policy passes 'validate' (offline, no fetch)"
+helm template ci "$CHART" -f "$CHART/ci/secret-references-values.yaml" --show-only templates/configmap.yaml \
+  | sed -n '/^  policy.yaml: |$/,$p' | tail -n +2 | sed 's/^    //' > "$OUT/secret-refs-policy.yaml"
+if [[ -n "${GFG_BIN:-}" ]]; then
+  "$GFG_BIN" validate --config="$OUT/secret-refs-policy.yaml"
+else
+  go run ./cmd/gitlab-fleet-governor validate --config="$OUT/secret-refs-policy.yaml"
 fi

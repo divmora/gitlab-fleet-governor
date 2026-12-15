@@ -155,6 +155,22 @@ export const ReconcilerCheatSheet: React.FC = () => {
   enforce_expires_at: true
   owners_require_expiry: true`,
     },
+    {
+      name: 'secret references',
+      scope: 'Enterprise · credentials',
+      desc: 'Fetch GitLab tokens, the licence key, CI/CD variable values, webhook secret tokens and notification URLs from AWS Secrets Manager (aws-secrets://) or SSM Parameter Store (aws-ssm://) at run time, with IRSA, the ECS task role or the Lambda role. The reference must be the whole value; #key picks a JSON key. Each secret is fetched once per run and masked in logs and diffs.',
+      yamlSnippet: `settings:
+  gitlab:
+    token: "aws-secrets://prod/gitlab#token"
+policies:
+  variables:
+    - key: SONAR_TOKEN
+      value: "aws-ssm:///ci/sonar-token?version=3"
+      masked: true
+  webhooks:
+    - url: "https://siem.example.com/hooks"
+      secret_token: "aws-secrets://siem/hook#secret"`,
+    },
   ];
 
   return (

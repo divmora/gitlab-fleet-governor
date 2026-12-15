@@ -51,6 +51,7 @@ Managing security baselines, branch protections, push rules, and compliance stan
 
 - 📚 **Compliance Starter Templates**: SOC 2, ISO/IEC 27001, PCI DSS, HIPAA, NIST SP 800-53 and FedRAMP Moderate policies with control mappings, created with `gitlab-fleet-governor init` ([templates](templates/README.md)).
 - 📜 **Declarative Policy-as-Code**: Author policies in interchangeable YAML or JSON with `${ENV_VAR:-default}` substitution.
+- 🔐 **Secret References (Enterprise)**: Point the GitLab token, licence key, CI/CD variable values, webhook secrets and notification URLs at AWS Secrets Manager or SSM Parameter Store (`aws-secrets://prod/gitlab#token`, `aws-ssm:///ci/sonar`). Fetched at run time with IRSA, the ECS task role or the Lambda role, each secret once per run, and masked in logs and diffs ([docs](docs/configuration.md#secret-references)).
 - 🌳 **Fleet-Scale Discovery**: Recursive Breadth-First Search (BFS) group hierarchy traversal with cycle detection and project filter pipelines.
 - 🛡️ **Governance Reconcilers** (highlights):
   1. **Push Rules**: Author emails, branch regexes, commit message format, file size limits, secret prevention, signed commits, and DCO sign-offs.
@@ -226,6 +227,8 @@ Templates support evidence for the framework's controls and include a control ma
 Validates configuration schema, regular expressions, and permissions without remote API calls:
 ```bash
 gitlab-fleet-governor validate -c policies/enterprise.yaml
+# Also fetch every secret reference once to prove access (values are never printed)
+gitlab-fleet-governor validate -c policies/enterprise.yaml --resolve-secrets
 ```
 
 #### Notifications
@@ -460,7 +463,7 @@ For commercial inquiries and enterprise licensing, please contact **[licensing@d
 |---|---|---|---|
 | **Free Community** | Up to 25 Projects | Push rules, protected branches, project settings, CI/CD variables, member audit | **Zero cost (BSL 1.1)** |
 | **Pro** | Extended Fleet Quotas | Everything in Community + **MR approval rules**, **MR target branch rules**, runners, webhooks, pipeline retention | Active commercial license |
-| **Enterprise** | Unlimited Scale | Everything in Pro + **Compliance & Security Audit Suite** (.xlsx + SMTP dispatch), compliance frameworks, AWS Lambda runtime, real-time webhook receiver | Active commercial license |
+| **Enterprise** | Unlimited Scale | Everything in Pro + **Compliance & Security Audit Suite** (.xlsx + SMTP dispatch), compliance frameworks, AWS Lambda runtime, real-time webhook receiver, cloud secret references | Active commercial license |
 
 > [!TIP]
 > **Simulation Before Mutation**: Previewing changes with `run --dry-run` (or `settings.dry_run: true`) is free across all tiers and fleet sizes without a licence key. `audit` and notifications are production use: they are licensed the same way whether or not dry-run is set, because an audit reads exactly the same data either way. A revoked or invalid licence key always fails.

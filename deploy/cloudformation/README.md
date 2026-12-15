@@ -39,7 +39,8 @@ Deploy GitLab Fleet Governor as an OCI container image running on AWS Lambda cus
 ### Features
 - **Auto-Detection**: The Go binary automatically detects `AWS_LAMBDA_FUNCTION_NAME` and shifts from CLI mode to the Lambda serverless event loop.
 - **EventBridge Schedule**: Configurable cron schedule (e.g. `cron(0 2 * * ? *)` daily at 02:00 UTC).
-- **Secrets Manager Integration**: Securely decrypts `GITLAB_TOKEN` without hardcoding credentials.
+- **Secrets Manager Integration**: `GitLabTokenSecretArn` grants read access and sets `GITLAB_TOKEN_SECRET_ARN`; the policy reads it with `settings.gitlab.token: "aws-secrets://${GITLAB_TOKEN_SECRET_ARN}"` (Enterprise).
+- **Secret References (Enterprise)**: `SecretReferenceArns`, `ParameterReferenceArns` and `SecretsKmsKeyArns` grant the execution role `secretsmanager:GetSecretValue`, `ssm:GetParameter` and `kms:Decrypt` on exactly those resources, for `aws-secrets://` and `aws-ssm://` references in the policy ([docs](../../docs/configuration.md#secret-references)).
 - **Dead Letter Queue (SQS)**: Automatically retains execution failures for 14 days for forensic investigation.
 - **VPC Support (Optional)**: Can attach to private VPC subnets to reach internal self-managed GitLab instances.
 
@@ -82,6 +83,7 @@ Deploy GitLab Fleet Governor as a scheduled container task on AWS ECS Fargate fo
 When governing fleets spanning thousands of groups and repositories, a full crawl with deep branch protections, approval rules, and member permission analysis may exceed AWS Lambda's 15-minute timeout. ECS Fargate allows tasks to run indefinitely with configurable CPU (up to 16 vCPUs) and RAM (up to 120 GB).
 
 ### Features
+- **Secret References (Enterprise)**: the same `SecretReferenceArns`, `ParameterReferenceArns` and `SecretsKmsKeyArns` parameters grant the **task role** (the identity the governor runs as) read access for `aws-secrets://` and `aws-ssm://` references. `GitLabTokenSecretArn` is injected by ECS as `GITLAB_TOKEN` and works on every plan.
 - **Serverless Compute**: Fully managed AWS Fargate infrastructure with FARGATE and FARGATE_SPOT capacity providers.
 - **Dedicated Outbound Security Group**: Automatically provisions an egress-only HTTPS security group if none is provided.
 - **EventBridge Scheduled Task**: Launches `ecs:RunTask` automatically according to your cron schedule.

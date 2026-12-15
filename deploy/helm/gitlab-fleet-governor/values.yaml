@@ -21,7 +21,8 @@ serviceAccount:
   create: true
   # Defaults to the chart fullname when empty.
   name: ""
-  # Use for AWS IRSA (S3 policy source) or GCP Workload Identity, e.g.
+  # Use for AWS IRSA (S3 policy source, aws-secrets:// and aws-ssm:// secret
+  # references) or GCP Workload Identity, e.g.
   #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/gitlab-fleet-governor
   #   iam.gke.io/gcp-service-account: governor@PROJECT_ID.iam.gserviceaccount.com
   annotations: {}
@@ -87,11 +88,20 @@ secret:
   create: true
   existingSecret: ""
   annotations: {}
-  # Required: GitLab personal/group access token (scope: api, or read_api for audit only).
+  # Required unless the policy holds the token: GitLab personal/group access
+  # token (scope: api, or read_api for audit only).
   gitlabToken: ""
+  # Set true when the policy sets settings.gitlab.token (or instances[].token),
+  # e.g. to a secret reference such as aws-secrets://prod/gitlab#token
+  # (Enterprise). GITLAB_TOKEN then becomes optional. Detected automatically
+  # when policy.config sets a token; set it yourself for policy.raw,
+  # policy.existingConfigMap or policy.s3Uri.
+  gitlabTokenFromPolicy: false
   # Optional: self-managed API URL (default https://gitlab.com/api/v4).
   gitlabBaseUrl: ""
   # Optional: commercial licence key (needed to govern more than 25 projects).
+  # licenseKey, webhookSecret and smtp.username/password may also be secret
+  # references (aws-secrets://..., aws-ssm://...), fetched at run time.
   licenseKey: ""
   # Required with webhook.enabled: the secret token set on the GitLab system
   # hook / webhook (stored as GLFG_WEBHOOK_SECRET). Use a long random value,

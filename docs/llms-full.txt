@@ -28,7 +28,7 @@ gitlab-fleet-governor [command] [flags]
 gitlab-fleet-governor run -c <path> [flags]        # Execute fleet governance
 gitlab-fleet-governor export [flags]               # Reverse-sync live fleet state to policy.yaml
 gitlab-fleet-governor audit -c <path> [flags]      # Execute fleet compliance and security audits
-gitlab-fleet-governor validate -c <path> [flags]   # Validate policy syntax & schema offline
+gitlab-fleet-governor validate -c <path> [flags]   # Validate policy syntax & schema offline (--resolve-secrets fetches secret references)
 gitlab-fleet-governor lambda --event <path>        # Emulate local AWS Lambda execution
 gitlab-fleet-governor version                      # Show build & semver information
 
@@ -176,7 +176,7 @@ policies:
       push_events: true
       merge_requests_events: true
       enable_ssl_verification: true
-      secret_token: "${AUDIT_WEBHOOK_SECRET}"
+      secret_token: "${AUDIT_WEBHOOK_SECRET}"   # or aws-ssm:///audit/webhook-secret (Enterprise)
 
   # 11. Members Governance (Audit Mode)
   members:
@@ -190,6 +190,35 @@ policies:
       - username: "security-lead"
         access_level: 40
 ```
+
+---
+
+### Secret References (Enterprise, feature `secrets.external`)
+
+Credential fields can name a secret instead of holding it. The reference must be the whole value:
+
+```yaml
+settings:
+  gitlab:
+    token: "aws-secrets://prod/gitlab-fleet-governor#gitlab_token"   # Secrets Manager, JSON key
+  license:
+    key: "aws-ssm:///divmora/gfg/license"                           # SSM Parameter Store (SecureString)
+instances:
+  - name: self-managed
+    base_url: "https://gitlab.example.com/api/v4"
+    token: "aws-secrets://arn:aws:secretsmanager:eu-west-1:123456789012:secret:gitlab-sm-AbCdEf?version-stage=AWSCURRENT"
+policies:
+  variables:
+    - key: "SONAR_TOKEN"
+      value: "aws-ssm:///ci/sonar-token?version=3"
+      masked: true
+```
+
+- Schemes: `aws-secrets://<name-or-arn>` (`?version-stage=` | `?version-id=`), `aws-ssm://<name-or-arn>` (`?version=` | `?label=`), `vault://` (reserved; not yet resolvable). `#key` selects a top-level JSON key.
+- Resolved fields: `settings.gitlab.token`, `instances[].token`, `settings.license.key`, `settings.notifications.*.webhook_url` / `webhook.url`, `policies.variables[].value`, `policies.webhooks[].secret_token` (top level and instance overrides), `--smtp-username`, `--smtp-password`, `GLFG_WEBHOOK_SECRET`. Not `GITLAB_TOKEN`.
+- Order: licence key reference first, then the `secrets.external` licence check (no dry-run exemption), then every other secret, each fetched once per run. Any failure stops the run before GitLab is called.
+- AWS credentials come from the default chain (IRSA, EKS Pod Identity, ECS task role, Lambda role). IAM: `secretsmanager:GetSecretValue`, `ssm:GetParameter`, plus `kms:Decrypt` for customer managed keys.
+- Resolved values are masked in logs and diffs. Event-supplied Lambda configs with references are rejected.
 
 ---
 

@@ -76,7 +76,19 @@ app.kubernetes.io/part-of: fleet-governance
 {{- if .Values.policy.s3Uri }}{{ .Values.policy.s3Uri }}{{ else }}/etc/gitlab-fleet-governor/policy.yaml{{ end }}
 {{- end }}
 
-{{/* Secret keys injected as env vars. GITLAB_TOKEN is required, the rest optional. */}}
+{{/*
+True when the GitLab token comes from the policy (settings.gitlab.token or
+instances[].token, typically a secret reference such as aws-secrets://...),
+so the Secret need not hold GITLAB_TOKEN. Set by secret.gitlabTokenFromPolicy,
+or detected from policy.config.
+*/}}
+{{- define "gfg.tokenFromPolicy" -}}
+{{- $cfg := .Values.policy.config | default dict }}
+{{- $gitlab := (($cfg.settings | default dict).gitlab | default dict) }}
+{{- if or .Values.secret.gitlabTokenFromPolicy $gitlab.token $cfg.instances }}true{{ end }}
+{{- end }}
+
+{{/* Secret keys injected as env vars. GITLAB_TOKEN is required unless the token comes from the policy; the rest are optional. */}}
 {{- define "gfg.secretEnv" -}}
 {{- $secret := include "gfg.secretName" . }}
 - name: GITLAB_TOKEN
@@ -84,6 +96,9 @@ app.kubernetes.io/part-of: fleet-governance
     secretKeyRef:
       name: {{ $secret }}
       key: GITLAB_TOKEN
+      {{- if include "gfg.tokenFromPolicy" . }}
+      optional: true
+      {{- end }}
 {{- range list "GITLAB_BASE_URL" "DIVMORA_LICENSE_KEY" "SMTP_HOST" "SMTP_PORT" "SMTP_USERNAME" "SMTP_PASSWORD" "SMTP_FROM" "SMTP_TO" "SMTP_CC" "SMTP_BCC" }}
 - name: {{ . }}
   valueFrom:
@@ -120,8 +135,8 @@ app.kubernetes.io/part-of: fleet-governance
 {{- if and (not .Values.secret.create) (not .Values.secret.existingSecret) }}
 {{- fail "secret.create=false requires secret.existingSecret" }}
 {{- end }}
-{{- if and .Values.secret.create (not .Values.secret.existingSecret) (not .Values.secret.gitlabToken) }}
-{{- fail "set secret.gitlabToken, or point secret.existingSecret at a Secret holding GITLAB_TOKEN" }}
+{{- if and .Values.secret.create (not .Values.secret.existingSecret) (not .Values.secret.gitlabToken) (not (include "gfg.tokenFromPolicy" .)) }}
+{{- fail "set secret.gitlabToken, point secret.existingSecret at a Secret holding GITLAB_TOKEN, or set secret.gitlabTokenFromPolicy=true when the policy holds the token (e.g. aws-secrets://...)" }}
 {{- end }}
 {{- else if not .Values.operator.enabled }}
 {{- fail "nothing to install: enable a job under cronJobs, set webhook.enabled=true or set operator.enabled=true" }}

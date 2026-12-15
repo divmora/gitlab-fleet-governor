@@ -33,6 +33,12 @@ Metadata:
           - GitLabToken
           - GitLabTokenSecretArn
       - Label:
+          default: "Secret References (Enterprise)"
+        Parameters:
+          - SecretReferenceArns
+          - ParameterReferenceArns
+          - SecretsKmsKeyArns
+      - Label:
           default: "EventBridge Scheduling"
         Parameters:
           - EnableSchedule
@@ -141,7 +147,34 @@ Parameters:
     Default: ""
     Description: >
       Optional ARN of an existing AWS Secrets Manager secret storing the GitLab API token.
-      Recommended for production environments.
+      Grants the function read access and sets GITLAB_TOKEN_SECRET_ARN; reference it from
+      the policy with settings.gitlab.token "aws-secrets://${GITLAB_TOKEN_SECRET_ARN}"
+      (Enterprise, feature secrets.external).
+
+  SecretReferenceArns:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >
+      Optional comma-separated ARNs of AWS Secrets Manager secrets that the policy
+      names with aws-secrets:// references (Enterprise, feature secrets.external).
+      Grants secretsmanager:GetSecretValue. Use a trailing -?????? to match the
+      random suffix of a secret name.
+
+  ParameterReferenceArns:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >
+      Optional comma-separated ARNs of SSM parameters that the policy names with
+      aws-ssm:// references (Enterprise). Grants ssm:GetParameter. Wildcards such
+      as arn:aws:ssm:REGION:ACCOUNT:parameter/governor/* are allowed.
+
+  SecretsKmsKeyArns:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >
+      Optional comma-separated ARNs of customer managed KMS keys that encrypt those
+      secrets or SecureString parameters. Grants kms:Decrypt. Not needed for the
+      AWS managed keys (aws/secretsmanager, aws/ssm).
 
   EnableSchedule:
     Type: String
@@ -175,6 +208,9 @@ Conditions:
   HasVpc: !Not [!Equals [!Join ["", !Ref VpcSubnetIds], ""]]
   HasTokenSecretArn: !Not [!Equals [!Ref GitLabTokenSecretArn, ""]]
   HasDirectToken: !Not [!Equals [!Ref GitLabToken, ""]]
+  HasSecretReferenceArns: !Not [!Equals [!Join ["", !Ref SecretReferenceArns], ""]]
+  HasParameterReferenceArns: !Not [!Equals [!Join ["", !Ref ParameterReferenceArns], ""]]
+  HasSecretsKmsKeyArns: !Not [!Equals [!Join ["", !Ref SecretsKmsKeyArns], ""]]
   IsScheduleEnabled: !Equals [!Ref EnableSchedule, "true"]
 
 # ==============================================================================
@@ -244,6 +280,30 @@ Resources:
                   Action:
                     - secretsmanager:GetSecretValue
                   Resource: !Ref GitLabTokenSecretArn
+                - !Ref AWS::NoValue
+              - !If
+                - HasSecretReferenceArns
+                - Sid: SecretReferencesRead
+                  Effect: Allow
+                  Action:
+                    - secretsmanager:GetSecretValue
+                  Resource: !Ref SecretReferenceArns
+                - !Ref AWS::NoValue
+              - !If
+                - HasParameterReferenceArns
+                - Sid: ParameterReferencesRead
+                  Effect: Allow
+                  Action:
+                    - ssm:GetParameter
+                  Resource: !Ref ParameterReferenceArns
+                - !Ref AWS::NoValue
+              - !If
+                - HasSecretsKmsKeyArns
+                - Sid: SecretReferencesDecrypt
+                  Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                  Resource: !Ref SecretsKmsKeyArns
                 - !Ref AWS::NoValue
 
   # ----------------------------------------------------------------------------

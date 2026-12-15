@@ -45,6 +45,7 @@
         "existingSecret": { "type": "string" },
         "annotations": { "type": "object" },
         "gitlabToken": { "type": "string" },
+        "gitlabTokenFromPolicy": { "type": "boolean" },
         "gitlabBaseUrl": { "type": "string" },
         "licenseKey": { "type": "string" },
         "webhookSecret": { "type": "string" },

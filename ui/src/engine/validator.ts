@@ -1,5 +1,6 @@
 import * as yaml from 'js-yaml';
 import { PolicyConfig } from '../types/policy';
+import { checkSecretValue, isSecretReference, secretFields } from './secretRefs';
 
 export interface ValidationError {
   path: string;
@@ -398,6 +399,28 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
       }
     }
   }
+
+  // Secret references (aws-secrets://, aws-ssm://) in credential fields
+  const fields = secretFields(parsed);
+  fields.forEach((f) => {
+    checkSecretValue(f.value).forEach((issue) => {
+      const msg = `Secret reference: ${issue.message}`;
+      (issue.severity === 'error' ? errors : warnings).push({ path: f.path, message: msg, severity: issue.severity });
+    });
+  });
+  const refCount = fields.filter((f) => isSecretReference(f.value)).length;
+  if (refCount > 0) {
+    warnings.push({
+      path: 'settings',
+      message: `${refCount} secret reference(s) are fetched at run time. This needs an Enterprise licence (secrets.external) and read access for the run's AWS identity; check it with 'validate --resolve-secrets'.`,
+      severity: 'info',
+    });
+  }
+  (parsed.policies?.variables ?? []).forEach((v: any, idx: number) => {
+    if (v && v.masked === false && isSecretReference(v.value)) {
+      warnings.push({ path: `policies.variables[${idx}].masked`, message: 'This variable takes its value from a secret store but is not masked in GitLab job logs. Set masked: true.', severity: 'warning' });
+    }
+  });
 
   return {
     isValid: errors.length === 0,
