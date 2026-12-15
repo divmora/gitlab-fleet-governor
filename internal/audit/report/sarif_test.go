@@ -64,6 +64,10 @@ type sarifDoc struct {
 				Level   string
 				Message struct{ Text string }
 			} `json:"toolExecutionNotifications"`
+			ToolConfigurationNotifications []struct {
+				Level   string
+				Message struct{ Text string }
+			} `json:"toolConfigurationNotifications"`
 		} `json:"invocations"`
 		Results []struct {
 			RuleID    string  `json:"ruleId"`
@@ -233,4 +237,34 @@ func TestFormatForFile(t *testing.T) {
 	assert.Equal(t, report.FormatJSON, report.FormatForFile("audit.json"))
 	assert.Equal(t, report.FormatXLSX, report.FormatForFile("audit.xlsx"))
 	assert.Equal(t, report.FormatTable, report.FormatForFile("audit.txt"))
+}
+
+func TestExportSARIFInstanceUsers(t *testing.T) {
+	rep := &audit.AuditReport{
+		Title: "instance",
+		InstanceUserFindings: []audit.InstanceUserFinding{
+			{UserID: 2, Username: "alice", WebURL: "https://gitlab.example.com/alice", IsAdmin: true, TwoFactorChecked: true,
+				ViolationType: audit.InstanceUserAdminWithout2FA, Severity: audit.SeverityCritical,
+				Violations: []string{"Administrator has no two-factor authentication"}, Details: "Administrator has no two-factor authentication", Remediation: "Enable 2FA"},
+			{UserID: 6, Username: "vendor", WebURL: "https://gitlab.example.com/vendor", IsExternal: true,
+				ViolationType: audit.InstanceUserExternal, Severity: audit.SeverityInfo, Details: "External user: listed for review"},
+		},
+		ModulesNotChecked: []audit.ModuleSkip{{Instance: "saas", Module: "instance_users", Reason: "GitLab.com"}},
+	}
+	rep.ComputeSummary()
+	doc := exportSARIF(t, rep)
+	run := doc.Runs[0]
+	require.Len(t, run.Results, 2)
+	byRule := map[string]string{}
+	for _, r := range run.Results {
+		byRule[r.RuleID] = r.Locations[0].PhysicalLocation.ArtifactLocation.URI
+	}
+	assert.Equal(t, "alice", byRule["instance_users/admin_without_2fa"])
+	assert.Equal(t, "vendor", byRule["instance_users/external_user"])
+	for _, r := range run.Tool.Driver.Rules {
+		assert.NotContains(t, r.ShortDescription.Text, "instance_users:", "catalogued rule %s", r.ID)
+	}
+	assert.Equal(t, "https://gitlab.example.com/", run.OriginalURIBaseIDs["GITLAB"].URI)
+	require.Len(t, run.Invocations[0].ToolConfigurationNotifications, 1)
+	assert.Contains(t, run.Invocations[0].ToolConfigurationNotifications[0].Message.Text, "instance_users was not checked")
 }

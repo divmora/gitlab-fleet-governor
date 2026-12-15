@@ -139,6 +139,11 @@ func GenerateXLSX(report *audit.AuditReport, w io.Writer, opts ...XLSXOptions) e
 		return fmt.Errorf("failed to build policy drift sheet: %w", err)
 	}
 
+	// 8d. Instance Users Sheet
+	if err := gen.buildInstanceUsersSheet(report); err != nil {
+		return fmt.Errorf("failed to build instance users sheet: %w", err)
+	}
+
 	// 9. User Directory Sheet
 	if err := gen.buildUserDirectorySheet(report); err != nil {
 		return fmt.Errorf("failed to build user directory sheet: %w", err)
@@ -426,6 +431,7 @@ func (g *XLSXReportGenerator) buildExecutiveSummarySheet(report *audit.AuditRepo
 		{"Deploy Tokens Auditor (deploy_tokens)", report.Summary.DeployTokenViolations},
 		{"Group Settings Auditor (group_settings)", report.Summary.GroupSettingViolations},
 		{"Policy Drift Auditor (policy_drift)", report.Summary.PolicyDriftViolations},
+		{"Instance Users Auditor (instance_users)", report.Summary.InstanceUserViolations},
 	}
 
 	for i, mm := range modMetrics {
@@ -1618,6 +1624,7 @@ var sheetModules = map[string]audit.ModuleName{
 	"Deploy Tokens":                 audit.ModuleDeployTokens,
 	"Group Settings":                audit.ModuleGroupSettings,
 	"Policy Drift":                  audit.ModulePolicyDrift,
+	"Instance Users":                audit.ModuleInstanceUsers,
 }
 
 // emptySheetNote says why a sheet has no rows.
@@ -1640,6 +1647,8 @@ func (g *XLSXReportGenerator) emptySheetNote(sheet string) (note string, ran boo
 		return "No findings: no project in scope has deploy keys enabled.", true
 	case audit.ModulePolicyDrift:
 		return "No findings: policy_drift compares projects and groups with the policy sections, and none applied.", true
+	case audit.ModuleInstanceUsers:
+		return "No findings: the instance has no active administrators, external users or users without two-factor authentication to list.", true
 	}
 	return fmt.Sprintf("No findings: the %s module found nothing to report.", m), true
 }
@@ -1873,6 +1882,29 @@ func (g *XLSXReportGenerator) buildPolicyDriftSheet(report *audit.AuditReport) e
 		})
 	}
 	return g.buildFindingsSheet("Policy Drift", []string{"Resource Type", "Resource ID", "Resource Path", "Resource URL", "Project State", "Section", "Status", "Differences", "Details", "Remediation", "Severity Adjustment"}, 3, 6, rows)
+}
+
+// buildInstanceUsersSheet writes one row per instance user to review
+// (administrators, external users and users without 2FA), followed by a
+// "Not checked" row for each instance the module could not check.
+func (g *XLSXReportGenerator) buildInstanceUsersSheet(report *audit.AuditReport) error {
+	rows := make([]xlsxRow, 0, len(report.InstanceUserFindings)+len(report.ModulesNotChecked))
+	for _, f := range report.InstanceUserFindings {
+		rows = append(rows, xlsxRow{
+			values:   []any{f.UserID, f.Username, f.Name, f.Email, f.WebURL, boolToYesNo(f.IsAdmin), boolToYesNo(f.IsExternal), f.TwoFactorLabel(), f.AccountType, f.State, f.LastActivityOn, f.LastSignInAt, f.CreatedAt, string(f.Severity), f.Details, f.Remediation},
+			severity: f.Severity, url: f.WebURL, instance: f.Instance,
+		})
+	}
+	for _, sk := range report.ModulesNotChecked {
+		if sk.Module != string(audit.ModuleInstanceUsers) {
+			continue
+		}
+		rows = append(rows, xlsxRow{
+			values:   []any{"", "", "", "", "", "", "", "", "", "", "", "", "", "NOT CHECKED", sk.Reason, ""},
+			severity: audit.SeverityInfo, instance: sk.Instance,
+		})
+	}
+	return g.buildFindingsSheet("Instance Users", []string{"User ID", "Username", "Name", "Email", "Profile URL", "Administrator", "External", "2FA Enabled", "Account Type", "State", "Last Activity", "Last Sign-in", "Created", "Status", "Details", "Remediation"}, 4, 13, rows)
 }
 
 // buildAuditErrorsSheet lists the module checks that failed on a project or

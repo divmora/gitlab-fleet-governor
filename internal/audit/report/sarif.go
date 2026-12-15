@@ -236,6 +236,36 @@ var sarifRules = map[string]sarifRuleInfo{
 		full:  "A group's settings, such as visibility, two-factor authentication or project and subgroup creation levels, do not meet the security baseline.",
 		help:  "Update the group settings, for example with the governance.group_settings policy.",
 	},
+	"instance_users/admin_without_2fa": {
+		name:  "AdministratorWithoutTwoFactor",
+		short: "Instance administrator has no two-factor authentication",
+		full:  "An active instance administrator has not set up two-factor authentication. A stolen password then gives full control of the GitLab instance.",
+		help:  "Have the administrator enable two-factor authentication, or remove administrator access. Where an identity provider enforces 2FA, set policies.instance_users.require_two_factor: false.",
+	},
+	"instance_users/unapproved_admin": {
+		name:  "UnapprovedAdministrator",
+		short: "Instance administrator is not in the approved list",
+		full:  "An active instance administrator is not listed in policies.instance_users.allowed_admins.",
+		help:  "Remove administrator access, or add the user to policies.instance_users.allowed_admins if the access is approved.",
+	},
+	"instance_users/user_without_2fa": {
+		name:  "UserWithoutTwoFactor",
+		short: "Active user has no two-factor authentication",
+		full:  "An active user of the instance has not set up two-factor authentication.",
+		help:  "Have the user enable two-factor authentication, or require it for the instance or the user's groups. Where an identity provider enforces 2FA, set policies.instance_users.require_two_factor: false.",
+	},
+	"instance_users/external_user": {
+		name:  "ExternalUser",
+		short: "External user (for review)",
+		full:  "The account is an external user. External users are listed so that an access review can confirm each one is still needed.",
+		help:  "Confirm the external user still needs access, and block or remove the account if not.",
+	},
+	"instance_users/administrator": {
+		name:  "InstanceAdministrator",
+		short: "Instance administrator (for review)",
+		full:  "The account is an instance administrator. Administrators are listed so that an access review can confirm each one is still needed.",
+		help:  "Confirm the user still needs administrator access, and remove it if not.",
+	},
 }
 
 // ExportSARIF renders the audit report as SARIF 2.1.0.
@@ -344,6 +374,14 @@ func buildSARIFRun(rep *audit.AuditReport) sarifRun {
 			Properties: compactProps(map[string]any{"instance": s.Instance}),
 		})
 	}
+	for _, s := range rep.ModulesNotChecked {
+		inv.ToolConfigurationNotifications = append(inv.ToolConfigurationNotifications, sarifNotification{
+			Level:      "warning",
+			Message:    sarifMessage{Text: fmt.Sprintf("%s was not checked: %s", s.Module, s.Reason)},
+			Descriptor: &sarifDescriptorRef{ID: s.Module},
+			Properties: compactProps(map[string]any{"instance": s.Instance}),
+		})
+	}
 	run.Invocations = []sarifInvocation{inv}
 
 	for inst := range usedBases {
@@ -380,7 +418,7 @@ type sarifFinding struct {
 	module       string
 	ruleType     string
 	ruleID       string
-	resourceType string // "project" or "group"
+	resourceType string // "project", "group", "user" or "instance"
 	resourcePath string
 	entity       []string // path segments after the resource path
 	webURL       string
@@ -506,6 +544,15 @@ func collectSARIFFindings(rep *audit.AuditReport) []sarifFinding {
 			webURL: f.GroupWebURL, severity: f.Severity,
 			details: f.Details, violations: f.Violations, remediation: f.Remediation,
 			extra: map[string]any{"visibility": f.Visibility},
+		})
+	}
+	for _, f := range rep.InstanceUserFindings {
+		add(sarifFinding{
+			instance: f.Instance, module: string(audit.ModuleInstanceUsers), ruleType: f.ViolationType,
+			resourceType: "user", resourcePath: f.Username,
+			webURL: f.WebURL, severity: f.Severity,
+			details: f.Details, violations: f.Violations, remediation: f.Remediation,
+			extra: map[string]any{"user_id": f.UserID, "is_admin": f.IsAdmin, "is_external": f.IsExternal, "two_factor": f.TwoFactorLabel(), "account_type": f.AccountType},
 		})
 	}
 	for _, f := range rep.PolicyDriftFindings {
@@ -675,6 +722,9 @@ func sarifBaseURIs(rep *audit.AuditReport) map[string]string {
 	}
 	for _, f := range rep.PolicyDriftFindings {
 		try(f.Instance, f.ResourceWebURL, f.ResourcePath)
+	}
+	for _, f := range rep.InstanceUserFindings {
+		try(f.Instance, f.WebURL, f.Username)
 	}
 	for _, e := range rep.AuditErrors {
 		try(e.Instance, e.ResourceWebURL, e.ResourcePath)

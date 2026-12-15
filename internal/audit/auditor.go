@@ -72,6 +72,7 @@ type Auditor struct {
 	deployTokensAud      *DeployTokensAuditor
 	groupSettingsAud     *GroupSettingsAuditor
 	policyDriftAud       *PolicyDriftAuditor
+	instanceUsersAud     *InstanceUsersAuditor
 
 	// Policy sections that policy_drift checks in this run, decided once
 	// the licence is known.
@@ -313,6 +314,7 @@ func NewAuditor(client gl.GitLabClient, opts ...AuditorOption) (*Auditor, error)
 	a.deployTokensAud = NewDeployTokensAuditor()
 	a.groupSettingsAud = NewGroupSettingsAuditor()
 	a.policyDriftAud = NewPolicyDriftAuditor()
+	a.instanceUsersAud = NewInstanceUsersAuditor()
 
 	return a, nil
 }
@@ -417,8 +419,10 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	// Determine authenticated token user identity
 	var authUser *UserInfo
 	var auditedBy string
+	var currentUser *gitlab.User
 	if a.client != nil && a.client.Users() != nil {
-		currentUser, _, err := a.client.Users().CurrentUser(gitlab.WithContext(ctx))
+		var err error
+		currentUser, _, err = a.client.Users().CurrentUser(gitlab.WithContext(ctx))
 		if err != nil {
 			slog.Debug("Unable to retrieve authenticated token user", "error", err)
 		} else if currentUser != nil {
@@ -484,6 +488,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		GroupSettingFindings:      make([]GroupSettingFinding, 0),
 		PolicyDriftFindings:       make([]PolicyDriftFinding, 0),
 		PolicyDriftNotChecked:     driftSkipped,
+		InstanceUserFindings:      make([]InstanceUserFinding, 0),
 	}
 
 	// Register user registry on modules
@@ -491,6 +496,9 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 	if uAud, ok := a.userAccessAuditor.(*UserAccessAuditor); ok {
 		reg = uAud.registry
 	}
+
+	// Instance-level audit: once per GitLab instance, whatever the targets.
+	a.auditInstanceUsers(ctx, currentUser, report)
 
 	// Group-level audits (group settings and group deploy tokens) run over
 	// the discovered groups, even when no projects matched.
@@ -504,6 +512,7 @@ func (a *Auditor) Execute(ctx context.Context) (*AuditReport, error) {
 		report.Duration = time.Since(startTime)
 		report.DurationString = report.Duration.Round(time.Millisecond).String()
 		report.tagInstance(a.instance)
+		report.SortFindings()
 		report.ComputeSummary()
 		return report, nil
 	}
@@ -778,6 +787,34 @@ func (a *Auditor) auditGroups(ctx context.Context, groups []*discovery.TargetGro
 		}
 	}
 	return nil
+}
+
+// auditInstanceUsers runs the instance_users module. When the instance
+// cannot be checked, the module is listed as not checked with the reason;
+// when a call fails, the failure is recorded as an audit error.
+func (a *Auditor) auditInstanceUsers(ctx context.Context, tokenUser *gitlab.User, report *AuditReport) {
+	if !a.isModuleActive(string(ModuleInstanceUsers)) || a.instanceUsersAud == nil || a.client == nil {
+		return
+	}
+	var policy *config.InstanceUsersConfig
+	if a.policyCfg != nil {
+		policy = a.policyCfg.Policies.InstanceUsers
+	}
+	findings, notChecked, err := a.instanceUsersAud.Audit(ctx, a.client, policy, a.classifier, tokenUser)
+	switch {
+	case err != nil:
+		slog.Warn("Instance users audit failed", "error", err)
+		web := instanceWebRoot(a.client.BaseURL())
+		report.AuditErrors = append(report.AuditErrors, AuditError{
+			ResourceType: "instance", ResourcePath: web, ResourceWebURL: web,
+			Module: string(ModuleInstanceUsers), Error: err.Error(),
+		})
+	case notChecked != "":
+		slog.Warn("Instance users not checked", "reason", notChecked)
+		report.ModulesNotChecked = append(report.ModulesNotChecked, ModuleSkip{Module: string(ModuleInstanceUsers), Reason: notChecked})
+	default:
+		report.InstanceUserFindings = append(report.InstanceUserFindings, findings...)
+	}
 }
 
 func (a *Auditor) isModuleActive(mod string) bool {

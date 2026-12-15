@@ -209,6 +209,15 @@
             "revoke_noncompliant": { "type": "boolean" }
           }
         },
+        "instance_users": {
+          "type": "object",
+          "description": "Settings for the instance_users audit module: instance administrators, external users and users without 2FA (audit only; needs an administrator token on self-managed GitLab).",
+          "additionalProperties": false,
+          "properties": {
+            "allowed_admins": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "Usernames or user IDs allowed to be instance administrators. Any other administrator is reported HIGH." },
+            "require_two_factor": { "type": "boolean", "default": true, "description": "Report administrators (CRITICAL) and active users (HIGH) without two-factor authentication. Set to false where an identity provider enforces 2FA." }
+          }
+        },
         "job_token_scope": {
           "type": "object",
           "description": "CI/CD job token access allowlist for each targeted project (Pro).",
