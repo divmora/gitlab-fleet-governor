@@ -71,6 +71,7 @@ func ValidateWithWarnings(cfg *PolicyConfig) ([]ValidationWarning, error) {
 	validateInstances(cfg, &errs, &warns)
 	validatePolicies(&cfg.Policies, "policies", &errs, &warns)
 	validateSecretReferences(cfg, &errs, &warns)
+	validateSecretsSettings(cfg.Settings.Secrets, "settings", &errs, &warns)
 
 	if len(errs) > 0 {
 		return warns, errs

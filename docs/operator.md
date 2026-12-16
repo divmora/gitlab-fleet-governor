@@ -91,7 +91,7 @@ Each schedule runs one attempt (`backoffLimit: 0`, `concurrencyPolicy: Forbid`);
 
 ## Secret references
 
-With an Enterprise licence, the policy can fetch its GitLab token, CI/CD variable values and webhook secrets from AWS Secrets Manager or SSM Parameter Store at run time (see [Secret References](configuration.md#secret-references)). The run pods resolve them with their own AWS identity:
+With an Enterprise licence, the policy can fetch its GitLab token, CI/CD variable values and webhook secrets from AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault at run time (see [Secret References](configuration.md#secret-references)). The run pods resolve AWS references with their own AWS identity:
 
 ```yaml
 spec:
@@ -114,6 +114,31 @@ spec:
 - The run pods' service account needs the IAM role (IRSA annotation or an EKS Pod Identity association), not the operator's.
 - Keep `licenseRef` pointing at a Secret that holds the key itself. The operator verifies the licence for the `Licensed` condition without an AWS identity, so it can't follow a reference there.
 - `PolicyValid` checks the reference syntax offline; a missing secret or permission shows up as a failed run in `lastRun`.
+
+For `vault://` references the run pods log in with Vault's Kubernetes auth, using the service account token mounted in every run pod (`spec.job.automountServiceAccountToken`, on by default). Bind a Vault role to `spec.job.serviceAccountName` and its namespace, and pass the Vault settings as environment variables (or put them in the policy's `settings.secrets.vault`):
+
+```yaml
+spec:
+  job:
+    serviceAccountName: governor-runs
+    env:
+      - { name: VAULT_ADDR, value: "https://vault.example.com:8200" }
+      - { name: GLFG_VAULT_AUTH_METHOD, value: kubernetes }
+      - { name: GLFG_VAULT_AUTH_ROLE, value: gitlab-fleet-governor }
+  policy:
+    inline:
+      version: "v1"
+      settings:
+        gitlab:
+          token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+```
+
+```bash
+vault write auth/kubernetes/role/gitlab-fleet-governor \
+  bound_service_account_names=governor-runs \
+  bound_service_account_namespaces=governance \
+  token_policies=gitlab-fleet-governor ttl=15m
+```
 
 ## Status
 

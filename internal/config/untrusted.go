@@ -76,6 +76,12 @@ func (p *UntrustedPolicy) apply(ctx context.Context, loader *Loader, cfg *Policy
 		problems = append(problems, "settings.notifications is not allowed; configure notifications in the operator's own config or environment")
 	}
 
+	// Secret references are refused in event configs, so their store
+	// settings (file paths read by the governor) are too.
+	if cfg.Settings.Secrets.Vault != nil {
+		problems = append(problems, "settings.secrets is not allowed; configure the secret stores in the operator's own config or environment")
+	}
+
 	lic := cfg.Settings.License
 	if strings.TrimSpace(lic.File) != "" {
 		problems = append(problems, "settings.license.file is not allowed; provide the licence through the operator's environment")

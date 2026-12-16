@@ -1,0 +1,33 @@
+# GitLab token and a CI/CD variable read from HashiCorp Vault KV v2 at run
+# time (Enterprise, secrets.external). The pods log in with Vault's
+# Kubernetes auth using the chart's service account token; the role
+# "gitlab-fleet-governor" must bind that service account and namespace and
+# grant "read" on secret/data/gitlab-fleet-governor and secret/data/ci/sonar.
+secret:
+  licenseKey: "vault://secret/gitlab-fleet-governor#license_key"
+vault:
+  address: https://vault.example.com:8200
+  namespace: admin/platform
+  authMethod: kubernetes
+  role: gitlab-fleet-governor
+  caCert:
+    configMap: vault-ca
+policy:
+  config:
+    version: "v1"
+    settings:
+      dry_run: true
+      gitlab:
+        base_url: "https://gitlab.example.com/api/v4"
+        token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+    targets:
+      group_selector:
+        group_paths_include:
+          - platform
+        recursive: true
+    policies:
+      variables:
+        - key: SONAR_TOKEN
+          value: "vault://secret/ci/sonar#token"
+          protected: true
+          masked: true

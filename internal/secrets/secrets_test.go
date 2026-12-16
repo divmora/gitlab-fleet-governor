@@ -57,7 +57,7 @@ func TestParse(t *testing.T) {
 func fakeResolver(t *testing.T, data map[string]string, calls *int32) *Resolver {
 	t.Helper()
 	return NewResolver(map[string]Factory{
-		SchemeAWSSecretsManager: func(context.Context) (Backend, error) {
+		SchemeAWSSecretsManager: func(context.Context, Settings) (Backend, error) {
 			return BackendFunc(func(_ context.Context, ref Ref) (string, error) {
 				atomic.AddInt32(calls, 1)
 				v, ok := data[ref.Path]
@@ -116,7 +116,7 @@ func TestResolverCachesAndExtractsJSONKeys(t *testing.T) {
 func TestResolverLazyBackend(t *testing.T) {
 	created := false
 	r := NewResolver(map[string]Factory{
-		SchemeAWSSSM: func(context.Context) (Backend, error) {
+		SchemeAWSSSM: func(context.Context, Settings) (Backend, error) {
 			created = true
 			return nil, errors.New("no credentials")
 		},

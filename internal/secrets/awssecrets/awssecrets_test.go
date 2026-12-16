@@ -193,7 +193,9 @@ func TestResolverWithAWSBackend(t *testing.T) {
 	sm := &fakeSM{values: map[string]string{"prod/gitlab": `{"token":"glpat-0123456789","other":"x"}`}}
 	clients := &fakeClients{sm: map[string]*fakeSM{"": sm}}
 	r := secrets.NewResolver(map[string]secrets.Factory{
-		secrets.SchemeAWSSecretsManager: func(context.Context) (secrets.Backend, error) { return NewSecretsManager(clients), nil },
+		secrets.SchemeAWSSecretsManager: func(context.Context, secrets.Settings) (secrets.Backend, error) {
+			return NewSecretsManager(clients), nil
+		},
 	})
 	for range 3 {
 		v, err := r.Resolve(context.Background(), "aws-secrets://prod/gitlab#token")

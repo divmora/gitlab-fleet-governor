@@ -212,13 +212,17 @@ policies:
     - key: "SONAR_TOKEN"
       value: "aws-ssm:///ci/sonar-token?version=3"
       masked: true
+    - key: "NPM_TOKEN"
+      value: "vault://secret/ci/npm#token"                       # Vault KV v2, key "token"
+      masked: true
 ```
 
-- Schemes: `aws-secrets://<name-or-arn>` (`?version-stage=` | `?version-id=`), `aws-ssm://<name-or-arn>` (`?version=` | `?label=`), `vault://` (reserved; not yet resolvable). `#key` selects a top-level JSON key.
+- Schemes: `aws-secrets://<name-or-arn>` (`?version-stage=` | `?version-id=`), `aws-ssm://<name-or-arn>` (`?version=` | `?label=`), `vault://<mount>/<path>#<key>` (HashiCorp Vault KV v2; `?version=` | `?mount=` for a mount with slashes; `#key` required). `#key` selects a top-level JSON key.
 - Resolved fields: `settings.gitlab.token`, `instances[].token`, `settings.license.key`, `settings.notifications.*.webhook_url` / `webhook.url`, `policies.variables[].value`, `policies.webhooks[].secret_token` (top level and instance overrides), `--smtp-username`, `--smtp-password`, `GLFG_WEBHOOK_SECRET`. Not `GITLAB_TOKEN`.
 - Order: licence key reference first, then the `secrets.external` licence check (no dry-run exemption), then every other secret, each fetched once per run. Any failure stops the run before GitLab is called.
 - AWS credentials come from the default chain (IRSA, EKS Pod Identity, ECS task role, Lambda role). IAM: `secretsmanager:GetSecretValue`, `ssm:GetParameter`, plus `kms:Decrypt` for customer managed keys.
-- Resolved values are masked in logs and diffs. Event-supplied Lambda configs with references are rejected.
+- Vault: `settings.secrets.vault` {`address` (VAULT_ADDR), `namespace` (VAULT_NAMESPACE), `ca_cert` (VAULT_CACERT), `auth`: {`method`: token | kubernetes | approle (GLFG_VAULT_AUTH_METHOD), `mount` (GLFG_VAULT_AUTH_MOUNT), `role` (GLFG_VAULT_AUTH_ROLE), `token_file` (else VAULT_TOKEN, ~/.vault-token), `jwt_file` (default SA token), `role_id` (VAULT_ROLE_ID), `secret_id_file` (else VAULT_SECRET_ID)}}. One login per run; the Vault token's policy needs `read` on `<mount>/data/<path>`.
+- Resolved values (and Vault tokens, JWTs, AppRole secret IDs) are masked in logs and diffs. Event-supplied Lambda configs with references or `settings.secrets` are rejected.
 
 ---
 

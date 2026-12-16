@@ -11,7 +11,7 @@ GitLab Fleet Governor is a high-performance Go-based policy engine engineered to
 - [Policy Studio (Interactive Playground)](https://divmora.github.io/gitlab-fleet-governor/playground/): Visual policy builder, validator, and template generator.
 - [Configuration Reference](https://divmora.github.io/gitlab-fleet-governor/configuration/): Complete YAML and JSON schema specification with environment variable expansion.
 - [Operations Suite](https://divmora.github.io/gitlab-fleet-governor/operations/): Deep dive into all 13 governance reconcilers and the Fleet Compliance & Security Audit Suite (User Access, Protected Branches, Protected Environments, Multi-Sheet Excel, Headless SMTP).
-- [Secret References](https://divmora.github.io/gitlab-fleet-governor/configuration/#secret-references): Enterprise `aws-secrets://` and `aws-ssm://` references for GitLab tokens, licence key, CI/CD variable values, webhook secrets and notification URLs, fetched at run time with IRSA, ECS task or Lambda roles.
+- [Secret References](https://divmora.github.io/gitlab-fleet-governor/configuration/#secret-references): Enterprise `aws-secrets://`, `aws-ssm://` and `vault://` references for GitLab tokens, licence key, CI/CD variable values, webhook secrets and notification URLs, fetched at run time with IRSA, ECS task or Lambda roles, or Vault token, Kubernetes or AppRole login.
 - [Real-Time Webhook Receiver](https://divmora.github.io/gitlab-fleet-governor/webhooks/): `serve` command, GitLab system hooks and webhooks, scoped real-time reconciliation, Helm and Lambda wiring.
 - [AWS Lambda & Serverless](https://divmora.github.io/gitlab-fleet-governor/lambda/): EventBridge scheduled triggers, S3 event dispatch, and serverless execution.
 - [CI/CD Pipelines](https://divmora.github.io/gitlab-fleet-governor/ci-cd/): GitLab CI and GitHub Actions automation recipes.
@@ -112,7 +112,7 @@ policies:
 
 ## Secret References (Enterprise, feature `secrets.external`)
 
-- A field whose whole value is `<scheme>://<secret>[?option=value][#json-key]` is fetched at run time: `aws-secrets://<name-or-arn>` (`?version-stage=` or `?version-id=`), `aws-ssm://<name-or-arn>` (`?version=` or `?label=`; write `aws-ssm:///path/name`). `vault://` is reserved for the upcoming Vault backend.
+- A field whose whole value is `<scheme>://<secret>[?option=value][#json-key]` is fetched at run time: `aws-secrets://<name-or-arn>` (`?version-stage=` or `?version-id=`), `aws-ssm://<name-or-arn>` (`?version=` or `?label=`; write `aws-ssm:///path/name`). `vault://<mount>/<path>#<key>` (HashiCorp Vault KV v2; `?version=`, `?mount=`; `#key` required), configured by `settings.secrets.vault` (`address`, `namespace`, `ca_cert`, `auth.method` token/kubernetes/approle, `auth.role`, `auth.role_id`, ...) or `VAULT_ADDR`/`VAULT_TOKEN`/`VAULT_NAMESPACE`/`VAULT_CACERT`.
 - Resolved fields only: `settings.gitlab.token`, `instances[].token`, `settings.license.key`, notification webhook URLs, `policies.variables[].value`, `policies.webhooks[].secret_token` (also in instance overrides), SMTP username/password, `GLFG_WEBHOOK_SECRET`. `GITLAB_TOKEN` env is never resolved.
 - `${VAR}` expansion runs first. Event-supplied Lambda configs may not hold references. Values are masked in logs and diffs.
 - Check offline with `validate`; prove access with `validate --resolve-secrets`.

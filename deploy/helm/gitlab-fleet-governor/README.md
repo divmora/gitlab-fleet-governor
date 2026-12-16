@@ -51,6 +51,8 @@ By default the chart creates a Secret from `secret.*`. Only non-empty values are
 | `secret.gitlabBaseUrl` | `GITLAB_BASE_URL` | no |
 | `secret.licenseKey` | `DIVMORA_LICENSE_KEY` | no (needed above 25 projects; Enterprise for the webhook receiver) |
 | `secret.webhookSecret` | `GLFG_WEBHOOK_SECRET` | with `webhook.enabled` (the GitLab hook's secret token) |
+| `secret.vaultToken` | `VAULT_TOKEN` | no (Vault token login, see [Vault](#vault)) |
+| `secret.vaultSecretId` | `VAULT_SECRET_ID` | no (Vault AppRole login, see [Vault](#vault)) |
 | `secret.smtp.host`, `.port`, `.username`, `.password`, `.from`, `.to`, `.cc`, `.bcc` | `SMTP_*` | no (emails audit reports) |
 
 To keep secrets out of Helm values, create the Secret yourself (External Secrets Operator, Sealed Secrets, Vault, `kubectl create secret`) with the env var names above as keys and set:
@@ -76,7 +78,7 @@ jobDefaults:
 
 ## Secret references
 
-With an Enterprise licence the policy can fetch its credentials from AWS Secrets Manager or SSM Parameter Store at run time instead of reading them from the Secret (see [docs/configuration.md](../../../docs/configuration.md#secret-references)). Give the service account an IAM role that can read them, and put the references in the policy:
+With an Enterprise licence the policy can fetch its credentials from AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault ([below](#vault)) at run time instead of reading them from the Secret (see [docs/configuration.md](../../../docs/configuration.md#secret-references)). Give the service account an IAM role that can read them, and put the references in the policy:
 
 ```yaml
 serviceAccount:
@@ -92,6 +94,30 @@ policy:
 ```
 
 When `policy.config` sets `settings.gitlab.token` or `instances`, the chart no longer requires `secret.gitlabToken` and makes `GITLAB_TOKEN` optional. With `policy.raw`, `policy.existingConfigMap` or `policy.s3Uri` the chart can't see the policy, so set `secret.gitlabTokenFromPolicy: true`. `secret.licenseKey`, `secret.webhookSecret` and `secret.smtp.username` / `.password` can hold references too. The role needs `secretsmanager:GetSecretValue` / `ssm:GetParameter` on those secrets (and `kms:Decrypt` for customer managed keys); the CronJobs, the webhook receiver and the `helm test` pod all use this service account. `helm test` runs `validate`, which checks reference syntax but never fetches. See [`ci/secret-references-values.yaml`](ci/secret-references-values.yaml).
+
+### Vault
+
+`vault://` references are read from HashiCorp Vault KV v2. With Kubernetes auth the pods log in with their own service account token, so no Vault credential is stored:
+
+```yaml
+vault:
+  address: https://vault.example.com:8200   # VAULT_ADDR
+  namespace: ""                             # VAULT_NAMESPACE
+  authMethod: kubernetes                    # GLFG_VAULT_AUTH_METHOD: kubernetes, approle or token
+  authMount: ""                             # GLFG_VAULT_AUTH_MOUNT (defaults to the method name)
+  role: gitlab-fleet-governor               # GLFG_VAULT_AUTH_ROLE (kubernetes)
+  roleId: ""                                # VAULT_ROLE_ID (approle)
+  caCert:                                   # mounted at /etc/vault-ca, passed as VAULT_CACERT
+    configMap: vault-ca                     # or secret: <name>
+    key: ca.crt
+policy:
+  config:
+    settings:
+      gitlab:
+        token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+```
+
+Nothing is set while `vault.address` is empty. The Vault role must bind this chart's service account and namespace (`automountServiceAccountToken` stays `true`), and its policy needs `read` on each secret's `<mount>/data/<path>`. For AppRole put the secret ID in `secret.vaultSecretId`, for token login the token in `secret.vaultToken` (or `VAULT_SECRET_ID` / `VAULT_TOKEN` in `existingSecret`). The policy's own `settings.secrets.vault` overrides these values. See [`ci/vault-values.yaml`](ci/vault-values.yaml).
 
 ## Jobs
 
@@ -170,6 +196,10 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 | `secret.annotations` | `{}` | |
 | `secret.gitlabToken` etc. | `""` | See [Credentials](#credentials) |
 | `secret.gitlabTokenFromPolicy` | `false` | The policy holds the GitLab token; `GITLAB_TOKEN` becomes optional (auto-detected for `policy.config`) |
+| `vault.address` | `""` | `VAULT_ADDR` for `vault://` references; nothing below is set while empty. See [Vault](#vault) |
+| `vault.namespace`, `vault.authMount`, `vault.role`, `vault.roleId` | `""` | `VAULT_NAMESPACE`, `GLFG_VAULT_AUTH_MOUNT`, `GLFG_VAULT_AUTH_ROLE`, `VAULT_ROLE_ID` |
+| `vault.authMethod` | `kubernetes` | `kubernetes`, `approle` or `token` |
+| `vault.caCert.configMap` / `.secret` / `.key` | `""` / `""` / `ca.crt` | CA bundle mounted at `/etc/vault-ca` (`VAULT_CACERT`) |
 | `reports.existingClaim` | `""` | PVC for `/reports` |
 | `jobDefaults.*` | see `values.yaml` | `timeZone`, `suspend`, `concurrencyPolicy`, `startingDeadlineSeconds`, history limits, `backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `restartPolicy`, pod labels/annotations, security contexts, `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` |
 | `cronJobs.<name>.enabled` | | |

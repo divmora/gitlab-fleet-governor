@@ -99,13 +99,58 @@ or detected from policy.config.
       {{- if include "gfg.tokenFromPolicy" . }}
       optional: true
       {{- end }}
-{{- range list "GITLAB_BASE_URL" "DIVMORA_LICENSE_KEY" "SMTP_HOST" "SMTP_PORT" "SMTP_USERNAME" "SMTP_PASSWORD" "SMTP_FROM" "SMTP_TO" "SMTP_CC" "SMTP_BCC" }}
+{{- range list "GITLAB_BASE_URL" "DIVMORA_LICENSE_KEY" "VAULT_TOKEN" "VAULT_SECRET_ID" "SMTP_HOST" "SMTP_PORT" "SMTP_USERNAME" "SMTP_PASSWORD" "SMTP_FROM" "SMTP_TO" "SMTP_CC" "SMTP_BCC" }}
 - name: {{ . }}
   valueFrom:
     secretKeyRef:
       name: {{ $secret }}
       key: {{ . }}
       optional: true
+{{- end }}
+{{- end }}
+
+{{/* Vault settings for vault:// references, as environment variables. */}}
+{{- define "gfg.vaultEnv" -}}
+{{- $v := .Values.vault }}
+{{- if $v.address }}
+- name: VAULT_ADDR
+  value: {{ $v.address | quote }}
+{{- range $name, $val := dict "VAULT_NAMESPACE" $v.namespace "GLFG_VAULT_AUTH_METHOD" $v.authMethod "GLFG_VAULT_AUTH_MOUNT" $v.authMount "GLFG_VAULT_AUTH_ROLE" $v.role "VAULT_ROLE_ID" $v.roleId }}
+{{- if $val }}
+- name: {{ $name }}
+  value: {{ $val | quote }}
+{{- end }}
+{{- end }}
+{{- if or $v.caCert.configMap $v.caCert.secret }}
+- name: VAULT_CACERT
+  value: /etc/vault-ca/{{ $v.caCert.key }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "gfg.vaultVolume" -}}
+{{- $ca := .Values.vault.caCert }}
+{{- if and .Values.vault.address (or $ca.configMap $ca.secret) }}
+- name: vault-ca
+  {{- if $ca.configMap }}
+  configMap:
+    name: {{ $ca.configMap }}
+  {{- else }}
+  secret:
+    secretName: {{ $ca.secret }}
+  {{- end }}
+    items:
+      - key: {{ $ca.key }}
+        path: {{ $ca.key }}
+{{- end }}
+{{- end }}
+
+{{- define "gfg.vaultVolumeMount" -}}
+{{- $ca := .Values.vault.caCert }}
+{{- if and .Values.vault.address (or $ca.configMap $ca.secret) }}
+- name: vault-ca
+  mountPath: /etc/vault-ca
+  readOnly: true
 {{- end }}
 {{- end }}
 
@@ -131,6 +176,14 @@ or detected from policy.config.
 
 {{/* Fail early on inconsistent values. */}}
 {{- define "gfg.validate" -}}
+{{- with .Values.vault }}
+{{- if and .caCert.configMap .caCert.secret }}
+{{- fail "vault.caCert: set configMap or secret, not both" }}
+{{- end }}
+{{- if and .address (eq .authMethod "kubernetes") (not .role) }}
+{{- fail "vault.role is required with vault.authMethod=kubernetes" }}
+{{- end }}
+{{- end }}
 {{- if include "gfg.governorEnabled" . }}
 {{- if and (not .Values.secret.create) (not .Values.secret.existingSecret) }}
 {{- fail "secret.create=false requires secret.existingSecret" }}

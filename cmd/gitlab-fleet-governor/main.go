@@ -14,6 +14,8 @@ import (
 
 	// Secret reference backends: aws-secrets:// and aws-ssm://.
 	_ "github.com/divmora/gitlab-fleet-governor/internal/secrets/awssecrets"
+	// Secret reference backend: vault:// (HashiCorp Vault KV v2).
+	_ "github.com/divmora/gitlab-fleet-governor/internal/secrets/vault"
 )
 
 func main() {

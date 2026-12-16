@@ -1,7 +1,8 @@
 /**
  * A credential field may hold a secret reference instead of the value:
  * "aws-secrets://<name-or-arn>[?version-stage=|?version-id=][#json-key]" or
- * "aws-ssm://<name-or-arn>[?version=|?label=][#json-key]". The reference must
+ * "aws-ssm://<name-or-arn>[?version=|?label=][#json-key]" or
+ * "vault://<mount>/<path>[?version=][?mount=]#<key>". The reference must
  * be the whole value. Fetched at run time (Enterprise, secrets.external).
  */
 export type SecretValue = string;
@@ -36,6 +37,26 @@ export interface LicenseSettings {
   file?: string;
 }
 
+/** HashiCorp Vault for vault:// references; empty fields use VAULT_* env vars. */
+export interface VaultSettings {
+  address?: string;
+  namespace?: string;
+  ca_cert?: string;
+  auth?: {
+    method?: 'token' | 'kubernetes' | 'approle';
+    mount?: string;
+    role?: string;
+    token_file?: string;
+    jwt_file?: string;
+    role_id?: string;
+    secret_id_file?: string;
+  };
+}
+
+export interface SecretsSettings {
+  vault?: VaultSettings;
+}
+
 export interface SettingsConfig {
   dry_run?: boolean;
   concurrency?: number;
@@ -44,6 +65,7 @@ export interface SettingsConfig {
   report_format?: 'table' | 'summary' | 'json' | 'csv' | 'markdown';
   gitlab?: GitLabSettings;
   license?: LicenseSettings;
+  secrets?: SecretsSettings;
   audit?: AuditSettings;
 }
 

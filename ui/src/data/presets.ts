@@ -236,6 +236,54 @@ export const PRESETS: Record<string, { name: string; icon: string; description: 
       },
     },
   },
+  vaultSecrets: {
+    name: 'Zero-Env Vault Secret References',
+    icon: '🗝️',
+    description: 'GitLab token, licence key and CI/CD variables read from HashiCorp Vault KV v2 at run time with Kubernetes auth (Enterprise). The pod\'s service account is the only credential.',
+    config: {
+      version: 'v1',
+      settings: {
+        dry_run: true,
+        concurrency: 10,
+        gitlab: {
+          base_url: 'https://gitlab.example.com/api/v4',
+          token: 'vault://secret/gitlab-fleet-governor#gitlab_token',
+        },
+        license: {
+          key: 'vault://secret/gitlab-fleet-governor#license_key',
+        },
+        secrets: {
+          vault: {
+            address: 'https://vault.example.com:8200',
+            auth: {
+              method: 'kubernetes',
+              role: 'gitlab-fleet-governor',
+            },
+          },
+        },
+      },
+      targets: {
+        group_selector: {
+          group_paths_include: ['platform'],
+          recursive: true,
+        },
+        project_selector: {
+          archived: false,
+        },
+      },
+      policies: {
+        variables: [
+          {
+            key: 'SONAR_TOKEN',
+            value: 'vault://secret/ci/sonar#token',
+            protected: true,
+            masked: true,
+            environment_scope: '*',
+          },
+        ],
+      },
+    },
+  },
   members: {
     name: 'Member Access & Expiration Audit',
     icon: '👥',

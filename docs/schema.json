@@ -57,29 +57,59 @@
           "description": "Run and audit summaries to chat and alerting channels (Pro).",
           "additionalProperties": false,
           "properties": {
-            "slack": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://; Enterprise, secrets.external)" }, "channel": { "type": "string" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
-            "teams": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://; Enterprise, secrets.external)" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
-            "google_chat": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://chat\\.googleapis\\.com/v1/spaces/|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://; Enterprise, secrets.external)" }, "thread_key": { "type": "string" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
+            "slack": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://, vault://; Enterprise, secrets.external)" }, "channel": { "type": "string" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
+            "teams": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://, vault://; Enterprise, secrets.external)" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
+            "google_chat": { "type": "object", "additionalProperties": false, "required": ["webhook_url"], "properties": { "webhook_url": { "type": "string", "pattern": "^(https://chat\\.googleapis\\.com/v1/spaces/|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://, vault://; Enterprise, secrets.external)" }, "thread_key": { "type": "string" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
             "sns": { "type": "object", "additionalProperties": false, "required": ["topic_arn"], "properties": { "topic_arn": { "type": "string", "pattern": "^arn:aws[a-z-]*:sns:" }, "min_severity": { "enum": ["info", "warning", "critical"] } } },
-            "webhook": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": { "url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://; Enterprise, secrets.external)" }, "min_severity": { "enum": ["info", "warning", "critical"] } } }
+            "webhook": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": { "url": { "type": "string", "pattern": "^(https://|(aws-secrets|aws-ssm|vault)://)", "description": "Literal value, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://, vault://; Enterprise, secrets.external)" }, "min_severity": { "enum": ["info", "warning", "critical"] } } }
           }
         },
         "license": {
           "type": "object",
           "description": "Commercial licence. Flags and DIVMORA_LICENSE_KEY / DIVMORA_LICENSE_FILE take precedence.",
           "properties": {
-            "key": { "type": "string", "description": "Licence token, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://), resolved before the secrets.external check" },
+            "key": { "type": "string", "description": "Licence token, ${VAR}, or a secret reference (aws-secrets://, aws-ssm://, vault://), resolved before the secrets.external check" },
             "file": { "type": "string" },
             "crl": { "type": "string" },
             "crl_file": { "type": "string" },
             "crl_url": { "type": "string" }
           }
         },
+        "secrets": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Secret stores for secret references (Enterprise, secrets.external). The AWS stores need no settings.",
+          "properties": {
+            "vault": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "HashiCorp Vault for vault://<mount>/<path>#<key> references. Each empty field falls back to its environment variable.",
+              "properties": {
+                "address": { "type": "string", "pattern": "^(https?://|\\$\\{)", "description": "Vault URL, e.g. https://vault.example.com:8200 (VAULT_ADDR)" },
+                "namespace": { "type": "string", "description": "Vault Enterprise / HCP namespace (VAULT_NAMESPACE)" },
+                "ca_cert": { "type": "string", "description": "PEM file of CA certificates for the Vault server (VAULT_CACERT)" },
+                "auth": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "method": { "enum": ["token", "kubernetes", "approle"], "description": "Login method (GLFG_VAULT_AUTH_METHOD); default token" },
+                    "mount": { "type": "string", "description": "Auth mount path; defaults to the method name (GLFG_VAULT_AUTH_MOUNT)" },
+                    "role": { "type": "string", "description": "kubernetes: Vault role (GLFG_VAULT_AUTH_ROLE)" },
+                    "token_file": { "type": "string", "description": "token: file holding the token; else VAULT_TOKEN, then ~/.vault-token" },
+                    "jwt_file": { "type": "string", "description": "kubernetes: service account token file; default /var/run/secrets/kubernetes.io/serviceaccount/token" },
+                    "role_id": { "type": "string", "description": "approle: role ID (VAULT_ROLE_ID)" },
+                    "secret_id_file": { "type": "string", "description": "approle: file holding the secret ID; else VAULT_SECRET_ID" }
+                  }
+                }
+              }
+            }
+          }
+        },
         "gitlab": {
           "type": "object",
           "properties": {
             "base_url": { "type": "string" },
-            "token": { "type": "string", "description": "GitLab token: literal, ${VAR}, or a secret reference such as aws-secrets://prod/gitlab#token (Enterprise, secrets.external)" },
+            "token": { "type": "string", "description": "GitLab token: literal, ${VAR}, or a secret reference such as aws-secrets://prod/gitlab#token or vault://secret/gitlab#token (Enterprise, secrets.external)" },
             "rate_limit_rps": { "type": "number", "minimum": 0.1, "default": 30.0 },
             "rate_limit_burst": { "type": "integer", "minimum": 1, "default": 50 },
             "max_retries": { "type": "integer", "minimum": 0, "default": 3 },
@@ -132,7 +162,7 @@
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
           "base_url": { "type": "string", "default": "https://gitlab.com/api/v4" },
-          "token": { "type": "string", "description": "GitLab token: literal, ${VAR}, or a secret reference such as aws-secrets://prod/gitlab#token (Enterprise, secrets.external)" },
+          "token": { "type": "string", "description": "GitLab token: literal, ${VAR}, or a secret reference such as aws-secrets://prod/gitlab#token or vault://secret/gitlab#token (Enterprise, secrets.external)" },
           "token_type": { "type": "string", "enum": ["private_token", "oauth", "job_token"] },
           "timeout_seconds": { "type": "integer", "minimum": 0 },
           "rate_limit_rps": { "type": "number", "minimum": 0.1 },

@@ -171,6 +171,25 @@ policies:
     - url: "https://siem.example.com/hooks"
       secret_token: "aws-secrets://siem/hook#secret"`,
     },
+    {
+      name: 'vault secret references',
+      scope: 'Enterprise · credentials',
+      desc: 'Read credentials from HashiCorp Vault KV v2: vault://<mount>/<path>#<key> (?version= for an older version, ?mount= for a mount with slashes). settings.secrets.vault sets the address, namespace, CA and login (token, Kubernetes service account or AppRole); empty fields fall back to VAULT_ADDR, VAULT_TOKEN and friends. One login per run; the token is masked.',
+      yamlSnippet: `settings:
+  gitlab:
+    token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+  secrets:
+    vault:
+      address: "https://vault.example.com:8200"
+      auth:
+        method: kubernetes
+        role: gitlab-fleet-governor
+policies:
+  variables:
+    - key: SONAR_TOKEN
+      value: "vault://ci/sonar?mount=kv/team-a#token"
+      masked: true`,
+    },
   ];
 
   return (

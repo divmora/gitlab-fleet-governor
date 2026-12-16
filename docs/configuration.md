@@ -35,7 +35,7 @@ settings:
 
 ## Secret References
 
-A field that holds a credential can name a secret in a cloud secret store instead of holding the value. The governor fetches the value at run time, after the policy is loaded and before it talks to GitLab, so the token never sits in the policy file, a ConfigMap, a CI variable or the process environment. This needs an **Enterprise** licence (feature `secrets.external`, see [plans.md](plans.md)).
+A field that holds a credential can name a secret in AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault instead of holding the value. The governor fetches the value at run time, after the policy is loaded and before it talks to GitLab, so the token never sits in the policy file, a ConfigMap, a CI variable or the process environment. This needs an **Enterprise** licence (feature `secrets.external`, see [plans.md](plans.md)).
 
 ```yaml
 settings:
@@ -66,7 +66,7 @@ The reference must be the **whole** value of the field (surrounding whitespace i
 |---|---|---|---|
 | `aws-secrets://<name-or-arn>` | AWS Secrets Manager (`GetSecretValue`) | `?version-stage=AWSPREVIOUS` or `?version-id=<id>` (one of them) | String secrets only; binary secrets are refused. |
 | `aws-ssm://<name-or-arn>` | AWS Systems Manager Parameter Store (`GetParameter`, decrypted) | `?version=<n>` or `?label=<label>` (one of them) | Works for `String` and `SecureString`. Write a parameter name with its leading slash: `aws-ssm:///team/token`. Use `?version=`/`?label=`, not a `:3` suffix. |
-| `vault://<mount>/<path>` | HashiCorp Vault KV v2 | | Reserved for the Vault backend ([#186](https://github.com/divmora/gitlab-fleet-governor/issues/186)). Current releases accept the syntax, `validate` warns that the build cannot resolve it, and `run`/`audit` fail rather than send the reference text to GitLab. |
+| `vault://<mount>/<path>#<key>` | HashiCorp Vault KV version 2 (`GET /v1/<mount>/data/<path>`) | `?version=<n>`; `?mount=<mount>` for a mount whose path has slashes (then write only the secret's path: `vault://ci/sonar?mount=kv/team-a#token`) | The first path segment is the KV mount: `vault://secret/gitlab/prod#token` reads key `token` of `secret/data/gitlab/prod`. The `#key` is required. KV version 1 mounts are not supported. See [Vault](#vault). |
 
 `#json-key` picks one top-level key from a secret that holds a JSON object (`{"gitlab_token": "...", "sonar": "..."}`). Strings, numbers and booleans are accepted. Several keys of one secret cost one API call: each secret is fetched once per run and cached in memory for that run only.
 
@@ -87,12 +87,14 @@ Only these fields are resolved. Any other field that looks like a reference is l
 
 ### Licensing, safety and masking
 
-- **Licence check first.** A policy with no references makes no licence check and creates no cloud client. With references, the licence key is resolved (if it is a reference), then `secrets.external` is checked, then the other secrets are fetched. There is no dry-run exemption: resolving secrets is an integration, not a preview.
-- **Fail closed.** A typo in a known scheme, an unknown option, a missing secret, a missing permission or an empty value stops the command before any GitLab call. Errors name the field, the reference and the missing IAM action, never a value.
+- **Licence check first.** A policy with no references makes no licence check, creates no cloud client and makes no Vault login. With references, the licence key is resolved (if it is a reference), then `secrets.external` is checked, then the other secrets are fetched. There is no dry-run exemption: resolving secrets is an integration, not a preview.
+- **Fail closed.** A typo in a known scheme, an unknown option, a missing secret, a missing permission or an empty value stops the command before any GitLab call. Errors name the field, the reference and the missing IAM action or Vault capability, never a value.
 - **Masking.** Every resolved value is masked wherever the governor writes it: log records, the old and new values and details of every diff (and so the run reports and notifications built from them). `config render` never fetches, so it shows the references, not the values.
 - **Untrusted configs.** Configurations supplied by an event (Lambda invocation payloads and S3 objects named by an event) may not hold references and are rejected if they do. Only the operator's own `CONFIG_*` policy can use them.
 
 ### Credentials for the secret stores
+
+#### AWS
 
 The AWS backends use the default AWS credential chain: environment variables, the shared config and profile, **IRSA / EKS Pod Identity** on Kubernetes, the **ECS task role**, the **Lambda execution role** or an EC2 instance profile. No keys go in the policy. The region comes from the ARN when the reference is one, otherwise from `AWS_REGION` / the default config. The identity needs:
 
@@ -100,6 +102,47 @@ The AWS backends use the default AWS credential chain: environment variables, th
 |---|---|
 | `aws-secrets://` | `secretsmanager:GetSecretValue` on the secret, plus `kms:Decrypt` on its key if it uses a customer managed KMS key |
 | `aws-ssm://` | `ssm:GetParameter` on the parameter, plus `kms:Decrypt` on its key for a `SecureString` with a customer managed key |
+
+#### Vault
+
+`settings.secrets.vault` says where Vault is and how to log in. Every field is optional and falls back to the environment variable in brackets, so a pod or job that already has the usual `VAULT_*` variables needs no settings at all.
+
+```yaml
+settings:
+  gitlab:
+    token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+  secrets:
+    vault:
+      address: "https://vault.example.com:8200"   # VAULT_ADDR
+      namespace: "admin/platform"                 # VAULT_NAMESPACE (Vault Enterprise / HCP)
+      ca_cert: "/etc/vault/ca.pem"                # VAULT_CACERT; empty uses the system roots
+      auth:
+        method: kubernetes                        # token (default), kubernetes or approle
+        role: gitlab-fleet-governor               # Kubernetes auth role
+```
+
+| Field | Environment fallback | Notes |
+|---|---|---|
+| `address` | `VAULT_ADDR` | Required (here or in the environment). `http://` is accepted, but `validate` warns unless the host is loopback. |
+| `namespace` | `VAULT_NAMESPACE` | Sent as `X-Vault-Namespace` on the login and every read. |
+| `ca_cert` | `VAULT_CACERT` | PEM file. TLS verification cannot be turned off. |
+| `auth.method` | `GLFG_VAULT_AUTH_METHOD` | `token` (default), `kubernetes` or `approle`. |
+| `auth.mount` | `GLFG_VAULT_AUTH_MOUNT` | Auth mount path; defaults to the method name (`kubernetes`, `approle`). |
+| `auth.token_file` | `VAULT_TOKEN`, then `~/.vault-token` | **token**: a file holding the token. |
+| `auth.role` | `GLFG_VAULT_AUTH_ROLE` | **kubernetes**: the role to log in as. |
+| `auth.jwt_file` | | **kubernetes**: the service account token; defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. |
+| `auth.role_id` | `VAULT_ROLE_ID` | **approle**: the role ID (an identifier, not a secret). |
+| `auth.secret_id_file` | `VAULT_SECRET_ID` | **approle**: a file holding the secret ID. Leave both unset for a role with `bind_secret_id=false`. |
+
+The governor logs in once per run, and only when the policy holds a `vault://` reference. The Vault token, the service account JWT and the AppRole secret ID are masked like resolved values. Secrets are read with the [KV v2 API](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2#read-secret-version); a deleted or destroyed version fails the run. The token's policy needs `read` on each secret's data path:
+
+```hcl
+path "secret/data/gitlab-fleet-governor" {
+  capabilities = ["read"]
+}
+```
+
+`settings.secrets` is not allowed in event-supplied configurations, like the references themselves.
 
 See [deployment.md](deployment.md#secret-references) for the Helm, operator, ECS and Lambda wiring.
 
@@ -159,6 +202,7 @@ Configurations are resolved in the following priority order:
 | `gitlab.retry_max_delay_ms` | int | `30000` | Cap for exponential backoff delay in milliseconds. |
 | `license.key` | string | `""` | Commercial enterprise license key token string, or a [secret reference](#secret-references). |
 | `license.file` | string | `""` | Path to commercial enterprise license key file. |
+| `secrets.vault` | object | unset | Vault address, namespace, CA and login for `vault://` references (Enterprise). See [Vault](#vault). |
 
 > [!WARNING]
 > GitLab returns a member's `email` only to administrators, or for the token owner's own account. With a non-admin token, `service_accounts` email entries never match, so those accounts are counted as humans and get human severity and remediation. List them by username or user ID instead. `validate` warns about email entries, the audit warns at start when the token is not an administrator, and at the end of a run it lists any `service_accounts` entries that matched no user (typos, accounts outside the audited projects, or hidden emails).
