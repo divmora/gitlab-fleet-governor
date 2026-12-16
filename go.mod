@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
 	github.com/aws/aws-sdk-go-v2/service/sns v1.49.1
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.1
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.30.0
 	github.com/divmora/license-go v1.4.3
 	github.com/go-logr/logr v1.4.3
 	github.com/prometheus/client_golang v1.24.0
