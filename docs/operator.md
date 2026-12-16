@@ -77,10 +77,10 @@ A complete sample is in [`deploy/crds/samples/gitlabfleetpolicy.yaml`](https://g
 | `policy.inline` | | The policy document as YAML in the resource. |
 | `policy.configMapRef` | | `{name, key}` of a ConfigMap in the same namespace (`key` defaults to `policy.yaml`). Exactly one of `inline` and `configMapRef`. |
 | `gitlab.baseURL` | | Sets `GITLAB_BASE_URL` for the runs. |
-| `gitlab.tokenSecretRef` | | Secret key exposed as `GITLAB_TOKEN` (key defaults to `GITLAB_TOKEN`). |
+| `gitlab.tokenSecretRef` | | Secret key exposed as `GITLAB_TOKEN` (key defaults to `GITLAB_TOKEN`). Leave it out when the policy's `settings.gitlab.token` is a [secret reference](#secret-references). |
 | `licenseRef` | | Secret key holding this product's license, exposed as `DIVMORA_LICENSE_KEY`. |
 | `job.image`, `imagePullPolicy`, `imagePullSecrets` | operator default | Run pod image. |
-| `job.serviceAccountName` | | Service account for the run pods (needs no RBAC); use this for IRSA or Workload Identity (S3 policies, AWS notifications). |
+| `job.serviceAccountName` | | Service account for the run pods (needs no RBAC); use this for IRSA or Workload Identity (S3 policies, AWS notifications, [secret references](#secret-references)). |
 | `job.automountServiceAccountToken` | `true` | Mount the service account token in run pods. A license bound to the cluster (`fp:k8s:`) reads the token, CA and namespace to identify the cluster, and fails with "node fingerprint mismatch" without them. Set `false` only for licenses that are not node-locked. |
 | `job.resources` | 250m / 256Mi, 1Gi limit | |
 | `job.env`, `job.envFrom` | | Extra variables, e.g. `SMTP_*` or webhook URLs referenced from the policy. |
@@ -88,6 +88,32 @@ A complete sample is in [`deploy/crds/samples/gitlabfleetpolicy.yaml`](https://g
 | `job.activeDeadlineSeconds` | `3600` | Upper bound for one run. |
 
 Each schedule runs one attempt (`backoffLimit: 0`, `concurrencyPolicy: Forbid`); a failed run is retried at the next schedule.
+
+## Secret references
+
+With an Enterprise licence, the policy can fetch its GitLab token, CI/CD variable values and webhook secrets from AWS Secrets Manager or SSM Parameter Store at run time (see [Secret References](configuration.md#secret-references)). The run pods resolve them with their own AWS identity:
+
+```yaml
+spec:
+  gitlab:
+    baseURL: https://gitlab.example.com/api/v4
+    # no tokenSecretRef: the token comes from the policy
+  licenseRef: { name: divmora-license, key: DIVMORA_LICENSE_KEY }
+  job:
+    serviceAccountName: governor-runs   # annotated with eks.amazonaws.com/role-arn
+    env:
+      - { name: AWS_REGION, value: eu-west-1 }   # only for names that are not full ARNs
+  policy:
+    inline:
+      version: "v1"
+      settings:
+        gitlab:
+          token: "aws-secrets://prod/gitlab-fleet-governor#gitlab_token"
+```
+
+- The run pods' service account needs the IAM role (IRSA annotation or an EKS Pod Identity association), not the operator's.
+- Keep `licenseRef` pointing at a Secret that holds the key itself. The operator verifies the licence for the `Licensed` condition without an AWS identity, so it can't follow a reference there.
+- `PolicyValid` checks the reference syntax offline; a missing secret or permission shows up as a failed run in `lastRun`.
 
 ## Status
 

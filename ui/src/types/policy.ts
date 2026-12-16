@@ -1,6 +1,15 @@
+/**
+ * A credential field may hold a secret reference instead of the value:
+ * "aws-secrets://<name-or-arn>[?version-stage=|?version-id=][#json-key]" or
+ * "aws-ssm://<name-or-arn>[?version=|?label=][#json-key]". The reference must
+ * be the whole value. Fetched at run time (Enterprise, secrets.external).
+ */
+export type SecretValue = string;
+
 export interface GitLabSettings {
   base_url?: string;
-  token?: string;
+  /** Literal token, ${VAR}, or a secret reference. */
+  token?: SecretValue;
   rate_limit_rps?: number;
   rate_limit_burst?: number;
   max_retries?: number;
@@ -21,6 +30,12 @@ export interface AuditSettings {
   };
 }
 
+export interface LicenseSettings {
+  /** Licence token, ${VAR}, or a secret reference. */
+  key?: SecretValue;
+  file?: string;
+}
+
 export interface SettingsConfig {
   dry_run?: boolean;
   concurrency?: number;
@@ -28,6 +43,7 @@ export interface SettingsConfig {
   log_format?: 'text' | 'json';
   report_format?: 'table' | 'summary' | 'json' | 'csv' | 'markdown';
   gitlab?: GitLabSettings;
+  license?: LicenseSettings;
   audit?: AuditSettings;
 }
 
@@ -179,7 +195,8 @@ export interface PipelineRetentionConfig {
 
 export interface VariableItem {
   key: string;
-  value: string;
+  /** Literal value, ${VAR}, or a secret reference. */
+  value: SecretValue;
   variable_type?: 'env_var' | 'file';
   protected?: boolean;
   masked?: boolean;
@@ -205,7 +222,8 @@ export interface WebhookItem {
   push_events?: boolean;
   merge_requests_events?: boolean;
   enable_ssl_verification?: boolean;
-  secret_token?: string;
+  /** Literal token, ${VAR}, or a secret reference. */
+  secret_token?: SecretValue;
 }
 
 export interface MemberItem {

@@ -37,9 +37,9 @@ flowchart TD
 
 | Deployment Model | Best For | Max Execution Time | Config Source | Secrets Management |
 |---|---|---|---|---|
-| **Kubernetes CronJob** | Self-hosted & Cloud K8s clusters | Unlimited | ConfigMap or S3 URI | K8s Secret, Vault, ESO |
-| **AWS Lambda** | Event-driven serverless runs | 15 minutes | S3 URI or Event payload | AWS Secrets Manager |
-| **AWS ECS Fargate** | Large fleets (>1,000 repos) | Unlimited | S3 URI or Volume | AWS Secrets Manager |
+| **Kubernetes CronJob** | Self-hosted & Cloud K8s clusters | Unlimited | ConfigMap or S3 URI | K8s Secret, ESO, [secret references](#secret-references) via IRSA |
+| **AWS Lambda** | Event-driven serverless runs | 15 minutes | S3 URI or Event payload | [Secret references](#secret-references) (Secrets Manager, SSM) |
+| **AWS ECS Fargate** | Large fleets (>1,000 repos) | Unlimited | S3 URI or Volume | ECS secrets (`GitLabTokenSecretArn`) or [secret references](#secret-references) |
 
 ---
 
@@ -118,6 +118,8 @@ aws cloudformation deploy \
     ScheduleCron="cron(0 2 * * ? *)"
 ```
 
+`GitLabTokenSecretArn` grants the function read access to the secret and exposes its ARN as `GITLAB_TOKEN_SECRET_ARN`. Point the policy at it: `settings.gitlab.token: "aws-secrets://${GITLAB_TOKEN_SECRET_ARN}"` (see [Secret References](#secret-references)).
+
 ---
 
 ## 3. AWS ECS Fargate Deployment
@@ -152,3 +154,65 @@ aws ecs run-task \
   --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[subnet-0123456789abcdef0],assignPublicIp=ENABLED}"
 ```
+
+---
+
+## Secret References
+
+With an Enterprise licence the policy can name its credentials in AWS Secrets Manager or SSM Parameter Store (`aws-secrets://...`, `aws-ssm://...`) instead of holding them; see [Secret References](configuration.md#secret-references) for the syntax and the fields that accept them. The governor fetches them with the platform's own AWS identity, so no access keys are stored anywhere. Each deployment needs that identity and the IAM permissions below.
+
+| Reference | IAM actions on the secret's ARN |
+|---|---|
+| `aws-secrets://` | `secretsmanager:GetSecretValue` (+ `kms:Decrypt` for a customer managed KMS key) |
+| `aws-ssm://` | `ssm:GetParameter` (+ `kms:Decrypt` for a `SecureString` with a customer managed KMS key) |
+
+### Helm (IRSA or EKS Pod Identity)
+
+Give the chart's service account an IAM role and put the reference in the policy. When the GitLab token comes from the policy, the chart's Secret no longer needs `GITLAB_TOKEN`:
+
+```yaml
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/gitlab-fleet-governor
+secret:
+  gitlabTokenFromPolicy: true   # set automatically when policy.config holds a token
+  licenseKey: "aws-ssm:///divmora/gitlab-fleet-governor/license"   # also resolved
+jobDefaults:
+  extraEnv:
+    - name: AWS_REGION          # only needed for names that are not full ARNs
+      value: eu-west-1
+policy:
+  config:
+    settings:
+      gitlab:
+        token: "aws-secrets://prod/gitlab-fleet-governor#gitlab_token"
+```
+
+[`ci/secret-references-values.yaml`](https://github.com/divmora/gitlab-fleet-governor/tree/main/deploy/helm/gitlab-fleet-governor/ci/secret-references-values.yaml) is a complete example. The webhook receiver (`webhook.enabled`) uses the same service account, and `secret.webhookSecret` (`GLFG_WEBHOOK_SECRET`) can be a reference too.
+
+### Kubernetes operator
+
+Run pods use `spec.job.serviceAccountName`, so point it at a service account with the IRSA annotation (or an EKS Pod Identity association) and leave out `spec.gitlab.tokenSecretRef` when the policy holds the token reference. The service account token is mounted by default (`spec.job.automountServiceAccountToken`), and the EKS pod identity webhook adds its own projected token either way. See [operator.md](operator.md#secret-references).
+
+### AWS Lambda and ECS Fargate (CloudFormation)
+
+Both templates take three optional lists and grant exactly those resources to the identity the governor runs as (the Lambda execution role, or the ECS **task** role):
+
+| Parameter | Grants |
+|---|---|
+| `SecretReferenceArns` | `secretsmanager:GetSecretValue` |
+| `ParameterReferenceArns` | `ssm:GetParameter` |
+| `SecretsKmsKeyArns` | `kms:Decrypt` (customer managed keys only; AWS managed keys need nothing) |
+
+```bash
+aws cloudformation deploy \
+  --template-file deploy/cloudformation/lambda.yaml \
+  --stack-name gitlab-fleet-governor-lambda \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides \
+    ConfigSource="s3://my-governance-bucket/policies/production.yaml" \
+    SecretReferenceArns="arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod/gitlab-fleet-governor-AbCdEf" \
+    ParameterReferenceArns="arn:aws:ssm:eu-west-1:123456789012:parameter/divmora/gitlab-fleet-governor/*"
+```
+
+Secrets Manager ARNs end in a random six-character suffix; grant `...:secret:prod/gitlab-fleet-governor-??????` to match any version of the name. Event-supplied Lambda configs (invocation payloads, S3 objects named by an event) may not hold references; only the function's own `CONFIG_*` policy can.

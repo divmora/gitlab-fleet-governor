@@ -94,6 +94,7 @@ The following table details feature availability and runtime verification mechan
 | **Headless SMTP Email Dispatch** | `audit.smtp` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
 | **GitLab Compliance Frameworks** | `governance.compliance_frameworks` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
 | **AWS Lambda Serverless Runtime** | `runtime.lambda` | ❌ | ❌ | ✅ Included | Validated via `claims.AssertFeature` |
+| **Cloud Secret References** | `secrets.external` | ❌ | ❌ | ✅ Included | Checked before any secret is fetched, in dry-run too; skipped when the policy holds no references |
 | **Real-Time Webhook Receiver** | `runtime.webhook_receiver` | ❌ | ❌ | ✅ Included | Checked at `serve` start and before every event-driven run, in dry-run too |
 | **All Future Modules** | `*` | ❌ | ❌ | ✅ Included | Wildcard entitlement |
 | **Fleet Scale** | `max_projects` | $\le$ 25 Projects | Custom Quota | Unlimited | Enforced against `discovered_projects` |
@@ -101,7 +102,7 @@ The following table details feature availability and runtime verification mechan
 
 ### Audit Edition and Trial Keys
 
-- **Audit Edition (`audit`)** entitles `audit.*` (the audit suite, including `audit.export.xlsx`, `audit.export.sarif` and `audit.smtp`) and `report.*`. It does not entitle any mutating Pro or Enterprise governance feature, notifications, `runtime.lambda` or `platform.multi_instance`. The `policy_drift` audit still checks every configured policy section, because `audit.*` covers the read-only `audit.drift.<feature>` entitlement for each section. Audit Edition keys also carry `audit.*` as an explicit feature, so releases that predate the `audit` plan honour them.
+- **Audit Edition (`audit`)** entitles `audit.*` (the audit suite, including `audit.export.xlsx`, `audit.export.sarif` and `audit.smtp`) and `report.*`. It does not entitle any mutating Pro or Enterprise governance feature, notifications, `runtime.lambda`, `platform.multi_instance` or `secrets.external`. The `policy_drift` audit still checks every configured policy section, because `audit.*` covers the read-only `audit.drift.<feature>` entitlement for each section. Audit Edition keys also carry `audit.*` as an explicit feature, so releases that predate the `audit` plan honour them.
 - **Trial (`trial`)** entitles every feature (`*`), like Enterprise, within the key's project quota and term.
 
 ---
@@ -139,6 +140,7 @@ The following table details feature availability and runtime verification mechan
 - **Automated Headless SMTP Dispatch (`audit.smtp`)**: Headless TLS/STARTTLS email dispatch delivering compliance workbooks directly to CISOs, SecOps, and compliance officers.
 - **GitLab Enterprise Compliance Frameworks (`governance.compliance_frameworks`)**: Fleet-wide assignment and drift remediation for GitLab Ultimate compliance framework labels (SOC2, PCI-DSS, ISO 27001, HIPAA).
 - **AWS Lambda Serverless Runtime (`runtime.lambda`)**: Fully autonomous 24/7 cloud governance responding to EventBridge schedules, S3 policy uploads, and webhooks.
+- **Cloud Secret References (`secrets.external`)**: Policy fields that hold credentials (GitLab tokens, the licence key, CI/CD variable values, webhook secret tokens, notification URLs, SMTP credentials and the webhook receiver secret) can name a secret in AWS Secrets Manager (`aws-secrets://`) or SSM Parameter Store (`aws-ssm://`) instead of holding it. Secrets are fetched with the platform identity (IRSA, ECS task role, Lambda role), once per run, and masked in logs and diffs. See [Secret References](configuration.md#secret-references).
 - **Real-Time Webhook Receiver (`runtime.webhook_receiver`)**: `serve` daemon (and the Lambda API Gateway path) that receives GitLab system hooks and group/project webhooks and reconciles only the affected project or group within seconds. See [webhooks.md](webhooks.md).
 
 ---

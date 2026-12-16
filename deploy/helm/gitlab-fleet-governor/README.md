@@ -47,7 +47,7 @@ By default the chart creates a Secret from `secret.*`. Only non-empty values are
 
 | Value | Env var | Required |
 |---|---|---|
-| `secret.gitlabToken` | `GITLAB_TOKEN` | yes |
+| `secret.gitlabToken` | `GITLAB_TOKEN` | yes, unless the policy holds the token (see [Secret references](#secret-references)) |
 | `secret.gitlabBaseUrl` | `GITLAB_BASE_URL` | no |
 | `secret.licenseKey` | `DIVMORA_LICENSE_KEY` | no (needed above 25 projects; Enterprise for the webhook receiver) |
 | `secret.webhookSecret` | `GLFG_WEBHOOK_SECRET` | with `webhook.enabled` (the GitLab hook's secret token) |
@@ -73,6 +73,25 @@ jobDefaults:
     - name: AWS_REGION
       value: us-east-1
 ```
+
+## Secret references
+
+With an Enterprise licence the policy can fetch its credentials from AWS Secrets Manager or SSM Parameter Store at run time instead of reading them from the Secret (see [docs/configuration.md](../../../docs/configuration.md#secret-references)). Give the service account an IAM role that can read them, and put the references in the policy:
+
+```yaml
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/gitlab-fleet-governor
+secret:
+  licenseKey: "aws-ssm:///divmora/gitlab-fleet-governor/license"
+policy:
+  config:
+    settings:
+      gitlab:
+        token: "aws-secrets://prod/gitlab-fleet-governor#gitlab_token"
+```
+
+When `policy.config` sets `settings.gitlab.token` or `instances`, the chart no longer requires `secret.gitlabToken` and makes `GITLAB_TOKEN` optional. With `policy.raw`, `policy.existingConfigMap` or `policy.s3Uri` the chart can't see the policy, so set `secret.gitlabTokenFromPolicy: true`. `secret.licenseKey`, `secret.webhookSecret` and `secret.smtp.username` / `.password` can hold references too. The role needs `secretsmanager:GetSecretValue` / `ssm:GetParameter` on those secrets (and `kms:Decrypt` for customer managed keys); the CronJobs, the webhook receiver and the `helm test` pod all use this service account. `helm test` runs `validate`, which checks reference syntax but never fetches. See [`ci/secret-references-values.yaml`](ci/secret-references-values.yaml).
 
 ## Jobs
 
@@ -150,6 +169,7 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 | `secret.existingSecret` | `""` | Use a Secret you manage |
 | `secret.annotations` | `{}` | |
 | `secret.gitlabToken` etc. | `""` | See [Credentials](#credentials) |
+| `secret.gitlabTokenFromPolicy` | `false` | The policy holds the GitLab token; `GITLAB_TOKEN` becomes optional (auto-detected for `policy.config`) |
 | `reports.existingClaim` | `""` | PVC for `/reports` |
 | `jobDefaults.*` | see `values.yaml` | `timeZone`, `suspend`, `concurrencyPolicy`, `startingDeadlineSeconds`, history limits, `backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `restartPolicy`, pod labels/annotations, security contexts, `resources`, `nodeSelector`, `tolerations`, `affinity`, `priorityClassName`, `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` |
 | `cronJobs.<name>.enabled` | | |

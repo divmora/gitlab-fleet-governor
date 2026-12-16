@@ -63,7 +63,9 @@ This document serves as the **living product roadmap** for GitLab Fleet Governor
 ## 4. Enterprise Security & Secret Stores
 
 - [ ] **Direct Cloud Secret Manager Resolution (Zero-Env Seeding)**
-  - Support native URI-based secret resolution directly within policy YAML definitions (`aws-secrets://...`, `vault://...`, `gcp-secrets://...`, `azure-keyvault://...`) for CI/CD variables and webhook token provisioning.
+  - [x] AWS Secrets Manager (`aws-secrets://`) and SSM Parameter Store (`aws-ssm://`) references for GitLab tokens, the licence key, CI/CD variables, webhook secret tokens, notification URLs and SMTP credentials, with Helm, operator and CloudFormation wiring ([configuration](docs/configuration.md#secret-references)).
+  - [ ] HashiCorp Vault KV v2 (`vault://`, token / Kubernetes / AppRole auth).
+  - [ ] GCP Secret Manager (`gcp-secrets://`) and Azure Key Vault (`azure-keyvault://`).
   - Leverages passwordless cloud identity (AWS IAM Roles/IRSA, Vault AppRole/Kubernetes Auth, GCP Workload Identity, Azure Managed Identity).
   - Features just-in-time (JIT) lazy fetching, in-memory deduplication caching, zero-leak diff masking, and cryptographic memory zeroization (`memzero`) after mutation completion.
 

@@ -182,6 +182,60 @@ export const PRESETS: Record<string, { name: string; icon: string; description: 
       },
     },
   },
+  secrets: {
+    name: 'Zero-Env AWS Secret References',
+    icon: '🔐',
+    description: 'GitLab token, licence key, CI/CD variables and webhook secrets fetched from AWS Secrets Manager and SSM Parameter Store at run time (Enterprise). Nothing secret in the policy or the environment.',
+    config: {
+      version: 'v1',
+      settings: {
+        dry_run: true,
+        concurrency: 10,
+        gitlab: {
+          base_url: 'https://gitlab.example.com/api/v4',
+          token: 'aws-secrets://prod/gitlab-fleet-governor#gitlab_token',
+        },
+        license: {
+          key: 'aws-ssm:///divmora/gitlab-fleet-governor/license',
+        },
+      },
+      targets: {
+        group_selector: {
+          group_paths_include: ['platform'],
+          recursive: true,
+        },
+        project_selector: {
+          archived: false,
+        },
+      },
+      policies: {
+        variables: [
+          {
+            key: 'SONAR_TOKEN',
+            value: 'aws-secrets://ci/sonar#token',
+            protected: true,
+            masked: true,
+            environment_scope: '*',
+          },
+          {
+            key: 'REGISTRY_PASSWORD',
+            value: 'aws-ssm:///ci/registry-password?label=current',
+            protected: true,
+            masked: true,
+          },
+        ],
+        webhooks: [
+          {
+            url: 'https://siem.example.com/api/v1/gitlab-events',
+            push_events: true,
+            merge_requests_events: true,
+            enable_ssl_verification: true,
+            secret_token: 'aws-secrets://siem/gitlab-hook#secret_token',
+          },
+        ],
+      },
+    },
+  },
   members: {
     name: 'Member Access & Expiration Audit',
     icon: '👥',

@@ -111,10 +111,28 @@ A config that arrives with an event is treated as untrusted. That covers inline 
 | **GitLab URL** | Without its own `settings.gitlab.token`, the config's `settings.gitlab.base_url` must be unset or match `GITLAB_BASE_URL`. A config that brings its own token may target any instance. |
 | **No notification targets** | `settings.notifications` is rejected, so an invoker can't have findings sent to their own webhook. On Lambda, notification targets come only from the function's `GLFG_*` environment variables (`GLFG_SLACK_WEBHOOK_URL`, `GLFG_TEAMS_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_WEBHOOK_URL`, `GLFG_GOOGLE_CHAT_THREAD_KEY`, `GLFG_SNS_TOPIC_ARN`, `GLFG_NOTIFY_WEBHOOK_URL`, `GLFG_NOTIFY_MIN_SEVERITY`). The notification licence check ignores `settings.license.file` and `crl_file` on Lambda; for a file-based licence, set `DIVMORA_LICENSE_FILE`. |
 | **No local files** | `repository_files[].content_file`, including in an instance's `policies`, must be an `s3://` URI (fetched when the config loads). `settings.license.file`, `crl_file` and `crl_url` are rejected. |
+| **No secret references** | An event config that holds `aws-secrets://`, `aws-ssm://` or `vault://` references is rejected. Secret references are for the function's own configuration only (see below). |
 
 An event config may use an `instances` block (see [configuration](configuration.md#instances-reference)). Each instance then needs its own token in the config, because instance clients never fall back to `GITLAB_TOKEN` or `GITLAB_BASE_URL`; with the limited expansion above, that means a literal token or a variable listed in `GLFG_EVENT_CONFIG_ALLOWED_ENV`. Payload target overrides such as `group_paths_include` change the top-level `targets`, which only reach instances that don't set their own.
 
 The config named by the function's own `CONFIG_SOURCE` / `CONFIG_FILE` / `CONFIG_CONTENT` environment variables is the operator's, so none of these rules apply to it. Neither do CLI, Docker or Kubernetes runs, which read the operator's own config file or ConfigMap.
+
+### Secret references in the function's own config
+
+The function's own policy (`CONFIG_SOURCE` and friends) can name its credentials in AWS Secrets Manager or SSM Parameter Store (Enterprise, feature `secrets.external`; see [Secret References](configuration.md#secret-references)). The execution role fetches them at the start of each invocation, and each secret is fetched once per invocation.
+
+```yaml
+settings:
+  gitlab:
+    token: "aws-secrets://${GITLAB_TOKEN_SECRET_ARN}"   # ARN from the template's GitLabTokenSecretArn
+policies:
+  variables:
+    - key: "SONAR_TOKEN"
+      value: "aws-ssm:///ci/sonar-token"
+      masked: true
+```
+
+The CloudFormation template grants the execution role read access to `GitLabTokenSecretArn`, `SecretReferenceArns` (`secretsmanager:GetSecretValue`), `ParameterReferenceArns` (`ssm:GetParameter`) and `SecretsKmsKeyArns` (`kms:Decrypt`). `GITLAB_TOKEN` itself is never resolved, so a token kept in Secrets Manager must be referenced from the policy as above.
 
 ---
 

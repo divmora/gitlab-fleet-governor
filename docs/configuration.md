@@ -33,6 +33,89 @@ settings:
 
 ---
 
+## Secret References
+
+A field that holds a credential can name a secret in a cloud secret store instead of holding the value. The governor fetches the value at run time, after the policy is loaded and before it talks to GitLab, so the token never sits in the policy file, a ConfigMap, a CI variable or the process environment. This needs an **Enterprise** licence (feature `secrets.external`, see [plans.md](plans.md)).
+
+```yaml
+settings:
+  gitlab:
+    token: "aws-secrets://prod/gitlab-fleet-governor#gitlab_token"
+  license:
+    key: "aws-ssm:///divmora/gitlab-fleet-governor/license"
+policies:
+  variables:
+    - key: "SONAR_TOKEN"
+      value: "aws-secrets://ci/sonar#token"
+      masked: true
+      protected: true
+  webhooks:
+    - url: "https://siem.internal.company.com/api/v1/gitlab-events"
+      secret_token: "aws-ssm://arn:aws:ssm:eu-west-1:123456789012:parameter/siem/hook-secret"
+```
+
+### Syntax
+
+```
+<scheme>://<secret>[?option=value][#json-key]
+```
+
+The reference must be the **whole** value of the field (surrounding whitespace is ignored). Text that merely contains a reference, such as `Bearer aws-secrets://x`, is sent as it is. `${VAR}` substitution runs first, so `"aws-secrets://${GITLAB_TOKEN_SECRET_ARN}"` works.
+
+| Scheme | Store | Options | Notes |
+|---|---|---|---|
+| `aws-secrets://<name-or-arn>` | AWS Secrets Manager (`GetSecretValue`) | `?version-stage=AWSPREVIOUS` or `?version-id=<id>` (one of them) | String secrets only; binary secrets are refused. |
+| `aws-ssm://<name-or-arn>` | AWS Systems Manager Parameter Store (`GetParameter`, decrypted) | `?version=<n>` or `?label=<label>` (one of them) | Works for `String` and `SecureString`. Write a parameter name with its leading slash: `aws-ssm:///team/token`. Use `?version=`/`?label=`, not a `:3` suffix. |
+| `vault://<mount>/<path>` | HashiCorp Vault KV v2 | | Reserved for the Vault backend ([#186](https://github.com/divmora/gitlab-fleet-governor/issues/186)). Current releases accept the syntax, `validate` warns that the build cannot resolve it, and `run`/`audit` fail rather than send the reference text to GitLab. |
+
+`#json-key` picks one top-level key from a secret that holds a JSON object (`{"gitlab_token": "...", "sonar": "..."}`). Strings, numbers and booleans are accepted. Several keys of one secret cost one API call: each secret is fetched once per run and cached in memory for that run only.
+
+### Which fields are resolved
+
+Only these fields are resolved. Any other field that looks like a reference is left alone.
+
+| Field | Notes |
+|---|---|
+| `settings.gitlab.token`, `instances[].token` | GitLab tokens. With multi-instance policies each instance can point at its own secret. |
+| `settings.license.key` | Also `--license-key` / `DIVMORA_LICENSE_KEY`. Resolved first, because the `secrets.external` check needs the licence. |
+| `settings.notifications.{slack,teams,google_chat}.webhook_url`, `settings.notifications.webhook.url` | Policy file only. The `--notify-*` flags and `GLFG_*` environment variables take literal URLs. On Lambda, `settings.notifications` is ignored. |
+| `policies.variables[].value`, `policies.webhooks[].secret_token` | Including the same lists in `instances[].policies` overrides. |
+| `--smtp-username`, `--smtp-password` (`SMTP_USERNAME`, `SMTP_PASSWORD`) | `audit` email delivery. |
+| `GLFG_WEBHOOK_SECRET` / `--webhook-secret-file` | `serve` webhook receiver secret. |
+
+`GITLAB_TOKEN`, `PRIVATE_TOKEN` and the other token environment variables are **not** resolved. To keep the GitLab token in a store, set `settings.gitlab.token` (or `instances[].token`) to the reference.
+
+### Licensing, safety and masking
+
+- **Licence check first.** A policy with no references makes no licence check and creates no cloud client. With references, the licence key is resolved (if it is a reference), then `secrets.external` is checked, then the other secrets are fetched. There is no dry-run exemption: resolving secrets is an integration, not a preview.
+- **Fail closed.** A typo in a known scheme, an unknown option, a missing secret, a missing permission or an empty value stops the command before any GitLab call. Errors name the field, the reference and the missing IAM action, never a value.
+- **Masking.** Every resolved value is masked wherever the governor writes it: log records, the old and new values and details of every diff (and so the run reports and notifications built from them). `config render` never fetches, so it shows the references, not the values.
+- **Untrusted configs.** Configurations supplied by an event (Lambda invocation payloads and S3 objects named by an event) may not hold references and are rejected if they do. Only the operator's own `CONFIG_*` policy can use them.
+
+### Credentials for the secret stores
+
+The AWS backends use the default AWS credential chain: environment variables, the shared config and profile, **IRSA / EKS Pod Identity** on Kubernetes, the **ECS task role**, the **Lambda execution role** or an EC2 instance profile. No keys go in the policy. The region comes from the ARN when the reference is one, otherwise from `AWS_REGION` / the default config. The identity needs:
+
+| Reference | IAM actions |
+|---|---|
+| `aws-secrets://` | `secretsmanager:GetSecretValue` on the secret, plus `kms:Decrypt` on its key if it uses a customer managed KMS key |
+| `aws-ssm://` | `ssm:GetParameter` on the parameter, plus `kms:Decrypt` on its key for a `SecureString` with a customer managed key |
+
+See [deployment.md](deployment.md#secret-references) for the Helm, operator, ECS and Lambda wiring.
+
+### Checking references
+
+```bash
+# Offline: syntax and options only, lists the references (never fetches)
+gitlab-fleet-governor validate -c policy.yaml
+gitlab-fleet-governor validate -c policy.yaml --json   # "secret_references": [{field, reference}]
+
+# Fetch every reference once to prove access (Enterprise; values are never printed)
+gitlab-fleet-governor validate -c policy.yaml --resolve-secrets
+```
+
+---
+
 ## Configuration Sources & Precedence
 
 Configurations are resolved in the following priority order:
@@ -66,7 +149,7 @@ Configurations are resolved in the following priority order:
 | `audit.protected_environments.exclude_stopped` | bool | `false` | Leave environments GitLab reports as stopped out of the `protected_environments` audit. Also `--exclude-stopped-environments`. |
 | `audit.protected_environments.exclude_patterns` | []string | `[]` | Leave environments whose name matches a pattern out of the `protected_environments` audit. `*` matches any characters, `/` included, so `review/*` matches every review app. Also `--exclude-environments`. |
 | `gitlab.base_url` | string | `"https://gitlab.com/api/v4"` | GitLab REST API v4 base URL. |
-| `gitlab.token` | string | `""` | Authentication token (`GITLAB_TOKEN` / `PRIVATE_TOKEN`). |
+| `gitlab.token` | string | `""` | Authentication token (`GITLAB_TOKEN` / `PRIVATE_TOKEN`), or a [secret reference](#secret-references). |
 | `gitlab.token_type` | string | `"private_token"` | Auth token type: `"private_token"`, `"oauth"`, `"job_token"`. |
 | `gitlab.timeout_seconds` | int | `30` | HTTP request timeout in seconds. |
 | `gitlab.rate_limit_rps` | float | `30.0` | Client-side proactive token-bucket request rate limit. |
@@ -74,7 +157,7 @@ Configurations are resolved in the following priority order:
 | `gitlab.max_retries` | int | `3` | Maximum retry attempts for HTTP 429 and 5xx errors. |
 | `gitlab.retry_base_delay_ms`| int | `500` | Base exponential backoff delay in milliseconds. |
 | `gitlab.retry_max_delay_ms` | int | `30000` | Cap for exponential backoff delay in milliseconds. |
-| `license.key` | string | `""` | Commercial enterprise license key token string. |
+| `license.key` | string | `""` | Commercial enterprise license key token string, or a [secret reference](#secret-references). |
 | `license.file` | string | `""` | Path to commercial enterprise license key file. |
 
 > [!WARNING]
@@ -132,6 +215,7 @@ SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, 
 
 > [!IMPORTANT]
 > Webhook URLs are credentials. Keep them in the environment or in `${VAR}` references, not in the policy file or on the command line, where they end up in shell history and process listings.
+> - The policy's webhook URLs can also be [secret references](#secret-references) (Enterprise).
 > - Only `https://` URLs are accepted, redirects are not followed, and URLs are never logged or echoed in errors. `config render` shows them as `<redacted>`.
 > - Each request times out after 5 seconds. A failed notification is logged as a warning and never changes the command's exit code.
 > - For SNS, the AWS credentials need `sns:Publish` on the topic. The region is taken from the ARN.
@@ -469,7 +553,14 @@ policies:
       protected: true
       masked: true
       environment_scope: "production"
+
+    - key: "SONAR_TOKEN"
+      value: "aws-secrets://ci/sonar#token"   # fetched at run time (Enterprise)
+      protected: true
+      masked: true
 ```
+
+A `value` can be a [secret reference](#secret-references). The fetched value is what GitLab receives and is compared with the live variable, and it is masked in every diff and report.
 
 ### 7. `runners`
 
@@ -507,7 +598,7 @@ policies:
       pipeline_events: true
       job_events: false
       enable_ssl_verification: true
-      secret_token: "${SIEM_WEBHOOK_SECRET}"
+      secret_token: "${SIEM_WEBHOOK_SECRET}"   # or a secret reference, e.g. aws-ssm:///siem/hook-secret
 ```
 
 ### 10. `members`
