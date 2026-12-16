@@ -7,6 +7,17 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.30.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.29.0...v0.30.0) (2026-12-16)
+
+
+### Features
+
+* **audit:** access_tokens module for personal, project and group access tokens ([#192](https://github.com/divmora/gitlab-fleet-governor/issues/192)) ([6d2c4d9](https://github.com/divmora/gitlab-fleet-governor/commit/6d2c4d9c975e94c911179493f8f97339cd861375)), refs [#190](https://github.com/divmora/gitlab-fleet-governor/issues/190)
+* **audit:** instance_users module lists administrators, external users and users without 2FA ([#193](https://github.com/divmora/gitlab-fleet-governor/issues/193)) ([7660833](https://github.com/divmora/gitlab-fleet-governor/commit/7660833f92dcbe40732e14fdf7bd1b1ceb16b811)), refs [#191](https://github.com/divmora/gitlab-fleet-governor/issues/191)
+* **secrets:** HashiCorp Vault KV v2 backend for vault:// references ([#195](https://github.com/divmora/gitlab-fleet-governor/issues/195)) ([1f74c7c](https://github.com/divmora/gitlab-fleet-governor/commit/1f74c7c2fa00f5b4361020fd352a8063d5659052))
+* **secrets:** Helm, operator, CloudFormation wiring, docs and Studio UI for secret references ([#194](https://github.com/divmora/gitlab-fleet-governor/issues/194)) ([1ff77c7](https://github.com/divmora/gitlab-fleet-governor/commit/1ff77c7c0b04cb48fc76e111d27d8990011ee17d))
+* **secrets:** secret reference resolver + AWS Secrets Manager / SSM backend ([#188](https://github.com/divmora/gitlab-fleet-governor/issues/188)) ([de0472e](https://github.com/divmora/gitlab-fleet-governor/commit/de0472ec723f2ffd43db1927fc65175c00ebfa61))
+
 ## [0.29.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.28.0...v0.29.0) (2026-12-13)
 
 
