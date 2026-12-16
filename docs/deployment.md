@@ -159,7 +159,7 @@ aws ecs run-task \
 
 ## Secret References
 
-With an Enterprise licence the policy can name its credentials in AWS Secrets Manager or SSM Parameter Store (`aws-secrets://...`, `aws-ssm://...`) instead of holding them; see [Secret References](configuration.md#secret-references) for the syntax and the fields that accept them. The governor fetches them with the platform's own AWS identity, so no access keys are stored anywhere. Each deployment needs that identity and the IAM permissions below.
+With an Enterprise licence the policy can name its credentials in AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault (`aws-secrets://...`, `aws-ssm://...`, `vault://...`) instead of holding them; see [Secret References](configuration.md#secret-references) for the syntax and the fields that accept them. The governor fetches AWS secrets with the platform's own AWS identity, so no access keys are stored anywhere. Each deployment needs that identity and the IAM permissions below. For Vault, see [Vault](#vault) below.
 
 | Reference | IAM actions on the secret's ARN |
 |---|---|
@@ -193,6 +193,26 @@ policy:
 ### Kubernetes operator
 
 Run pods use `spec.job.serviceAccountName`, so point it at a service account with the IRSA annotation (or an EKS Pod Identity association) and leave out `spec.gitlab.tokenSecretRef` when the policy holds the token reference. The service account token is mounted by default (`spec.job.automountServiceAccountToken`), and the EKS pod identity webhook adds its own projected token either way. See [operator.md](operator.md#secret-references).
+
+### Vault
+
+On Kubernetes, log in with Vault's Kubernetes auth: the pod's service account token is the credential, so nothing secret is stored. Create a role bound to the chart's service account and namespace with a policy that can `read` the secrets' data paths, then set the chart's `vault` values:
+
+```yaml
+vault:
+  address: https://vault.example.com:8200
+  authMethod: kubernetes
+  role: gitlab-fleet-governor        # bound to this service account and namespace
+  caCert:
+    configMap: vault-ca               # optional: PEM bundle under key ca.crt
+policy:
+  config:
+    settings:
+      gitlab:
+        token: "vault://secret/gitlab-fleet-governor#gitlab_token"
+```
+
+The chart turns these values into `VAULT_ADDR`, `VAULT_NAMESPACE`, `GLFG_VAULT_AUTH_*` and `VAULT_CACERT` (with the CA mounted at `/etc/vault-ca`) on every governor pod. AppRole (`vault.authMethod: approle`, `vault.roleId`, `secret.vaultSecretId`) and token (`secret.vaultToken`) logins work too. [`ci/vault-values.yaml`](https://github.com/divmora/gitlab-fleet-governor/tree/main/deploy/helm/gitlab-fleet-governor/ci/vault-values.yaml) is a complete example. Outside Kubernetes (Docker, CI, Lambda, ECS) set the same environment variables or `settings.secrets.vault`; see [configuration.md](configuration.md#vault).
 
 ### AWS Lambda and ECS Fargate (CloudFormation)
 

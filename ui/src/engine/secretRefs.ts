@@ -6,13 +6,18 @@
 export const SECRET_SCHEMES = ['aws-secrets', 'aws-ssm', 'vault'] as const;
 export type SecretScheme = (typeof SECRET_SCHEMES)[number];
 
-/** Schemes the current release can resolve. vault:// is reserved for the Vault backend. */
-export const RESOLVABLE_SCHEMES: SecretScheme[] = ['aws-secrets', 'aws-ssm'];
+/** Schemes the current release can resolve. */
+export const RESOLVABLE_SCHEMES: SecretScheme[] = ['aws-secrets', 'aws-ssm', 'vault'];
 
 // Options each backend accepts; at most one of them may be set.
 const ALLOWED_OPTIONS: Partial<Record<SecretScheme, string[]>> = {
   'aws-secrets': ['version-stage', 'version-id'],
   'aws-ssm': ['version', 'label'],
+};
+
+// Options that may be combined (the AWS ones are "one of").
+const COMBINABLE_OPTIONS: Partial<Record<SecretScheme, string[]>> = {
+  vault: ['version', 'mount'],
 };
 
 // Near-misses that are not references, so their text would be sent to GitLab as it is.
@@ -51,8 +56,10 @@ export function checkSecretValue(v: unknown): SecretFieldIssue[] {
   const issues: SecretFieldIssue[] = [];
   let rest = raw.slice(sep + 3);
   const hash = rest.indexOf('#');
+  let jsonKey = '';
   if (hash >= 0) {
-    if (rest.slice(hash + 1) === '') issues.push({ severity: 'error', message: "Empty JSON key after '#'." });
+    jsonKey = rest.slice(hash + 1);
+    if (jsonKey === '') issues.push({ severity: 'error', message: "Empty JSON key after '#'." });
     rest = rest.slice(0, hash);
   }
   let query = '';
@@ -63,6 +70,34 @@ export function checkSecretValue(v: unknown): SecretFieldIssue[] {
   }
   if (rest.trim() === '') issues.push({ severity: 'error', message: 'Missing secret name or ARN.' });
   if (/\s/.test(rest)) issues.push({ severity: 'error', message: 'Whitespace in secret name.' });
+
+  const combinable = COMBINABLE_OPTIONS[scheme as SecretScheme];
+  if (combinable) {
+    const params = new URLSearchParams(query);
+    for (const k of new Set(params.keys())) {
+      if (!combinable.includes(k)) {
+        issues.push({ severity: 'error', message: `Unknown option '${k}' (allowed: ${combinable.join(', ')}).` });
+      } else if (params.getAll(k).length !== 1 || params.get(k)!.trim() === '') {
+        issues.push({ severity: 'error', message: `Option '${k}' needs exactly one non-empty value.` });
+      }
+    }
+    const ver = params.get('version');
+    if (ver !== null && ver.trim() !== '' && !/^[1-9][0-9]*$/.test(ver)) {
+      issues.push({ severity: 'error', message: `version must be a positive number, got '${ver}'.` });
+    }
+    if (scheme === 'vault') {
+      const mount = params.get('mount');
+      const segs = rest.split('/');
+      if (!mount && segs.length < 2) {
+        issues.push({ severity: 'error', message: 'Want vault://<mount>/<path>, e.g. vault://secret/gitlab#token.' });
+      } else if ([...segs, ...(mount ? mount.split('/') : [])].some((x) => x === '' || x === '.' || x === '..')) {
+        issues.push({ severity: 'error', message: "No empty, '.' or '..' segments in the Vault mount or path (no leading, trailing or double slashes)." });
+      }
+      if (hash < 0) {
+        issues.push({ severity: 'error', message: 'Name the key to read after #, e.g. vault://secret/gitlab#token (a Vault secret holds key/value pairs).' });
+      }
+    }
+  }
 
   const allowed = ALLOWED_OPTIONS[scheme as SecretScheme];
   if (allowed) {

@@ -101,12 +101,18 @@ secret:
   gitlabBaseUrl: ""
   # Optional: commercial licence key (needed to govern more than 25 projects).
   # licenseKey, webhookSecret and smtp.username/password may also be secret
-  # references (aws-secrets://..., aws-ssm://...), fetched at run time.
+  # references (aws-secrets://..., aws-ssm://..., vault://...), fetched at run
+  # time.
   licenseKey: ""
   # Required with webhook.enabled: the secret token set on the GitLab system
   # hook / webhook (stored as GLFG_WEBHOOK_SECRET). Use a long random value,
   # e.g. `openssl rand -hex 32`.
   webhookSecret: ""
+  # Optional: Vault credentials for vault:// references when vault.authMethod
+  # is token (VAULT_TOKEN) or approle (VAULT_SECRET_ID). Kubernetes auth needs
+  # neither. With existingSecret, use those key names.
+  vaultToken: ""
+  vaultSecretId: ""
   # Optional: SMTP settings for emailing audit reports.
   smtp:
     host: ""
@@ -117,6 +123,32 @@ secret:
     to: ""
     cc: ""
     bcc: ""
+
+# HashiCorp Vault for vault:// secret references (Enterprise). Each value is
+# passed to every governor pod as the matching environment variable, which
+# the policy's settings.secrets.vault overrides. Leave address empty to skip.
+vault:
+  # VAULT_ADDR, e.g. https://vault.example.com:8200
+  address: ""
+  # VAULT_NAMESPACE (Vault Enterprise / HCP Vault).
+  namespace: ""
+  # GLFG_VAULT_AUTH_METHOD: kubernetes (log in with the pod's service account
+  # token), approle (VAULT_ROLE_ID + secret.vaultSecretId) or token
+  # (secret.vaultToken).
+  authMethod: kubernetes
+  # GLFG_VAULT_AUTH_MOUNT. Defaults to the method name.
+  authMount: ""
+  # GLFG_VAULT_AUTH_ROLE: the Kubernetes auth role bound to this chart's
+  # service account and namespace.
+  role: ""
+  # VAULT_ROLE_ID for approle.
+  roleId: ""
+  # CA bundle for the Vault server, mounted at /etc/vault-ca and passed as
+  # VAULT_CACERT. Name a ConfigMap or a Secret (not both) holding the key.
+  caCert:
+    configMap: ""
+    secret: ""
+    key: ca.crt
 
 # Audit reports are written to /reports. By default that is an emptyDir, so
 # reports only leave the pod by email. Set existingClaim to keep them on a PVC.

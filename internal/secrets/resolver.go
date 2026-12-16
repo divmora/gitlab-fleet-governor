@@ -24,10 +24,11 @@ type BackendFunc func(ctx context.Context, ref Ref) (string, error)
 // Fetch calls f.
 func (f BackendFunc) Fetch(ctx context.Context, ref Ref) (string, error) { return f(ctx, ref) }
 
-// Factory creates a Backend. The resolver calls it at most once, and only
-// when a reference with its scheme is resolved, so no client or credential
-// lookup happens for schemes the policy does not use.
-type Factory func(ctx context.Context) (Backend, error)
+// Factory creates a Backend from the policy's backend settings. The resolver
+// calls it at most once, and only when a reference with its scheme is
+// resolved, so no client or credential lookup happens for schemes the policy
+// does not use.
+type Factory func(ctx context.Context, settings Settings) (Backend, error)
 
 var (
 	defaultMu        sync.RWMutex
@@ -81,6 +82,7 @@ func HasBackend(scheme string) bool {
 // A Resolver is safe for concurrent use.
 type Resolver struct {
 	factories map[string]Factory
+	settings  Settings
 
 	mu       sync.Mutex
 	backends map[string]Backend
@@ -99,6 +101,15 @@ func NewResolver(factories map[string]Factory) *Resolver {
 		defaultMu.RUnlock()
 	}
 	return &Resolver{factories: factories, backends: map[string]Backend{}, cache: map[string]string{}}
+}
+
+// WithSettings sets the backend settings passed to the factories and
+// returns r. Call it before the first Resolve.
+func (r *Resolver) WithSettings(s Settings) *Resolver {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.settings = s
+	return r
 }
 
 // Supports reports whether the resolver has a backend for scheme.
@@ -152,7 +163,7 @@ func (r *Resolver) fetch(ctx context.Context, ref Ref) (string, error) {
 			return "", fmt.Errorf("%w (%s://)", ErrNoBackend, ref.Scheme)
 		}
 		var err error
-		b, err = f(ctx)
+		b, err = f(ctx, r.settings)
 		if err != nil {
 			return "", fmt.Errorf("initialise %s backend: %w", ref.Scheme, err)
 		}

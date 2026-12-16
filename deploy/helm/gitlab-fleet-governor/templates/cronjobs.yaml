@@ -90,6 +90,7 @@ spec:
                 - name: HOME
                   value: /tmp
                 {{- include "gfg.secretEnv" $root | nindent 16 }}
+                {{- include "gfg.vaultEnv" $root | nindent 16 }}
                 {{- with $j.extraEnv }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}
@@ -103,6 +104,7 @@ spec:
               {{- end }}
               volumeMounts:
                 {{- include "gfg.policyVolumeMount" $root | nindent 16 }}
+                {{- include "gfg.vaultVolumeMount" $root | nindent 16 }}
                 - name: tmp-dir
                   mountPath: /tmp
                 - name: reports-dir
@@ -112,6 +114,7 @@ spec:
                 {{- end }}
           volumes:
             {{- include "gfg.policyVolume" $root | nindent 12 }}
+            {{- include "gfg.vaultVolume" $root | nindent 12 }}
             - name: tmp-dir
               emptyDir: {}
             - name: reports-dir

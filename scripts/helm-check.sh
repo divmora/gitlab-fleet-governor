@@ -53,6 +53,24 @@ for f in token-from-policy secret-refs; do
   fi
 done
 
+echo "==> vault values set the VAULT_* env and mount the CA"
+helm template ci "$CHART" -f "$CHART/ci/vault-values.yaml" > "$OUT/vault.yaml"
+for want in 'name: VAULT_ADDR' 'name: GLFG_VAULT_AUTH_ROLE' 'value: /etc/vault-ca/ca.crt' 'mountPath: /etc/vault-ca'; do
+  grep -q "$want" "$OUT/vault.yaml" || { echo "vault: missing '$want'" >&2; exit 1; }
+done
+if grep -q 'name: VAULT_ADDR' "$OUT/token-in-secret.yaml"; then
+  echo "VAULT_ADDR must not be set without vault.address" >&2
+  exit 1
+fi
+if helm template ci "$CHART" -f "$CHART/ci/vault-values.yaml" --set vault.role= > /dev/null 2>&1; then
+  echo "expected vault.authMethod=kubernetes without vault.role to fail" >&2
+  exit 1
+fi
+if helm template ci "$CHART" -f "$CHART/ci/vault-values.yaml" --set vault.caCert.secret=x > /dev/null 2>&1; then
+  echo "expected vault.caCert with both configMap and secret to fail" >&2
+  exit 1
+fi
+
 if helm template ci "$CHART" -f "$CHART/ci/webhook-values.yaml" --set secret.webhookSecret= > /dev/null 2>&1; then
   echo "expected webhook.enabled without secret.webhookSecret to fail" >&2
   exit 1
@@ -80,11 +98,13 @@ else
   go run ./cmd/gitlab-fleet-governor validate --config="$OUT/policy.yaml"
 fi
 
-echo "==> secret references example policy passes 'validate' (offline, no fetch)"
-helm template ci "$CHART" -f "$CHART/ci/secret-references-values.yaml" --show-only templates/configmap.yaml \
-  | sed -n '/^  policy.yaml: |$/,$p' | tail -n +2 | sed 's/^    //' > "$OUT/secret-refs-policy.yaml"
-if [[ -n "${GFG_BIN:-}" ]]; then
-  "$GFG_BIN" validate --config="$OUT/secret-refs-policy.yaml"
-else
-  go run ./cmd/gitlab-fleet-governor validate --config="$OUT/secret-refs-policy.yaml"
-fi
+for example in secret-references vault; do
+  echo "==> $example example policy passes 'validate' (offline, no fetch)"
+  helm template ci "$CHART" -f "$CHART/ci/$example-values.yaml" --show-only templates/configmap.yaml \
+    | sed -n '/^  policy.yaml: |$/,$p' | tail -n +2 | sed 's/^    //' > "$OUT/$example-policy.yaml"
+  if [[ -n "${GFG_BIN:-}" ]]; then
+    "$GFG_BIN" validate --config="$OUT/$example-policy.yaml"
+  else
+    go run ./cmd/gitlab-fleet-governor validate --config="$OUT/$example-policy.yaml"
+  fi
+done

@@ -58,7 +58,7 @@ func fakeStore(order *[]string) *secrets.Resolver {
 		"aws-ssm:///glfg/license":   "LICENSE-FROM-SSM",
 		"aws-ssm:///glfg/hook":      "hook-secret-0123456789",
 	}
-	backend := func(context.Context) (secrets.Backend, error) {
+	backend := func(context.Context, secrets.Settings) (secrets.Backend, error) {
 		return secrets.BackendFunc(func(_ context.Context, ref secrets.Ref) (string, error) {
 			*order = append(*order, ref.Source())
 			v, ok := data[ref.Source()]
@@ -259,4 +259,95 @@ policies:
 	cfg.Run.Untrusted = true
 	err = config.ResolveSecrets(ctx, cfg, config.SecretOptions{Gate: func(context.Context, *config.PolicyConfig) error { return nil }})
 	assert.ErrorIs(t, err, config.ErrUntrustedSecretReference)
+}
+
+func TestResolveSecrets_PassesVaultSettings(t *testing.T) {
+	t.Cleanup(secrets.Reset)
+	cfg, _, err := config.LoadInline(context.Background(), []byte(`
+version: "v1"
+settings:
+  gitlab:
+    token: vault://secret/gitlab#token
+  secrets:
+    vault:
+      address: https://vault.example.com:8200
+      namespace: admin/platform
+      auth:
+        method: kubernetes
+        role: gitlab-fleet-governor
+`), "test")
+	require.NoError(t, err)
+	var got secrets.Settings
+	res := secrets.NewResolver(map[string]secrets.Factory{
+		secrets.SchemeVault: func(_ context.Context, s secrets.Settings) (secrets.Backend, error) {
+			got = s
+			return secrets.BackendFunc(func(context.Context, secrets.Ref) (string, error) {
+				return `{"token":"glpat-from-vault-0123"}`, nil
+			}), nil
+		},
+	})
+	require.NoError(t, config.ResolveSecrets(context.Background(), cfg, config.SecretOptions{
+		Resolver: res,
+		Gate:     func(context.Context, *config.PolicyConfig) error { return nil },
+	}))
+	assert.Equal(t, "glpat-from-vault-0123", cfg.Settings.GitLab.Token)
+	assert.Equal(t, "https://vault.example.com:8200", got.Vault.Address)
+	assert.Equal(t, "admin/platform", got.Vault.Namespace)
+	assert.Equal(t, "kubernetes", got.Vault.Auth.Method)
+	assert.Equal(t, "gitlab-fleet-governor", got.Vault.Auth.Role)
+}
+
+func TestSecretsSettings_Validation(t *testing.T) {
+	t.Setenv("GLFG_VAULT_AUTH_ROLE", "")
+	t.Setenv("VAULT_ROLE_ID", "")
+	validate := func(v *config.VaultSettingsConfig) ([]config.ValidationWarning, error) {
+		cfg := &config.PolicyConfig{Version: "v1"}
+		cfg.SetDefaults()
+		cfg.Settings.Secrets.Vault = v
+		return cfg.ValidateWithWarnings()
+	}
+
+	_, err := validate(&config.VaultSettingsConfig{Address: "https://vault.example.com:8200", Auth: config.VaultAuthConfig{Method: "approle", RoleID: "r", SecretIDFile: "/run/secrets/sid"}})
+	require.NoError(t, err)
+	_, err = validate(&config.VaultSettingsConfig{}) // everything from the environment
+	require.NoError(t, err)
+
+	warns, err := validate(&config.VaultSettingsConfig{Address: "http://vault.internal:8200"})
+	require.NoError(t, err)
+	require.NotEmpty(t, warns)
+	assert.Contains(t, warns[len(warns)-1].Message, "plain http")
+	warns, err = validate(&config.VaultSettingsConfig{Address: "http://127.0.0.1:8200"})
+	require.NoError(t, err)
+	assert.Empty(t, warns, "a local dev server over http is fine")
+
+	for want, v := range map[string]*config.VaultSettingsConfig{
+		"settings.secrets.vault.address":         {Address: "vault.example.com"},
+		"settings.secrets.vault.auth.method":     {Auth: config.VaultAuthConfig{Method: "ldap"}},
+		"settings.secrets.vault.auth.role":       {Auth: config.VaultAuthConfig{Method: "kubernetes"}},
+		"settings.secrets.vault.auth.role_id":    {Auth: config.VaultAuthConfig{Method: "approle"}},
+		"settings.secrets.vault.auth.jwt_file":   {Auth: config.VaultAuthConfig{JWTFile: "/x"}},
+		"settings.secrets.vault.auth.token_file": {Auth: config.VaultAuthConfig{Method: "approle", RoleID: "r", TokenFile: "/x"}},
+	} {
+		_, err := validate(v)
+		require.Error(t, err, want)
+		assert.Contains(t, err.Error(), want)
+	}
+
+	// The role may come from the environment instead.
+	t.Setenv("GLFG_VAULT_AUTH_ROLE", "governor")
+	_, err = validate(&config.VaultSettingsConfig{Auth: config.VaultAuthConfig{Method: "kubernetes"}})
+	require.NoError(t, err)
+}
+
+func TestUntrusted_SecretsSettingsRejected(t *testing.T) {
+	doc := []byte(`
+version: "v1"
+settings:
+  secrets:
+    vault:
+      address: https://attacker.example.com
+`)
+	_, _, err := config.LoadInline(context.Background(), doc, "event", untrustedOpts(&MockS3Client{}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "settings.secrets is not allowed")
 }

@@ -69,6 +69,7 @@ spec:
             - name: HOME
               value: /tmp
             {{- include "gfg.secretEnv" . | nindent 12 }}
+            {{- include "gfg.vaultEnv" . | nindent 12 }}
             - name: GLFG_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:
@@ -106,6 +107,7 @@ spec:
           {{- end }}
           volumeMounts:
             {{- include "gfg.policyVolumeMount" . | nindent 12 }}
+            {{- include "gfg.vaultVolumeMount" . | nindent 12 }}
             - name: tmp-dir
               mountPath: /tmp
             {{- with $w.extraVolumeMounts }}
@@ -113,6 +115,7 @@ spec:
             {{- end }}
       volumes:
         {{- include "gfg.policyVolume" . | nindent 8 }}
+        {{- include "gfg.vaultVolume" . | nindent 8 }}
         - name: tmp-dir
           emptyDir: {}
         {{- with $w.extraVolumes }}

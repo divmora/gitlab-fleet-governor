@@ -17,7 +17,7 @@ This directory contains production-ready deployment configurations for orchestra
 | **Max Execution Time** | Unlimited (configurable timeout) | 15 minutes (hard limit) | Unlimited (configurable timeout) |
 | **Execution Trigger** | Cron (`batch/v1` schedule) | EventBridge cron, S3 Put, Direct JSON | EventBridge cron, CLI run-task |
 | **Policy Source** | ConfigMap, Git volume, or S3 URI | S3 URI (`s3://bucket/key`) or JSON payload | S3 URI (`s3://bucket/key`) or mounted volume |
-| **Secret Management** | Kubernetes Secret, External Secrets, or secret references via IRSA / Pod Identity | Secret references (Secrets Manager, SSM) via the execution role | ECS secret injection, or secret references via the task role |
+| **Secret Management** | Kubernetes Secret, External Secrets, or secret references via IRSA / Pod Identity or Vault Kubernetes auth | Secret references (Secrets Manager, SSM) via the execution role | ECS secret injection, or secret references via the task role |
 | **Scaling & Resource Limits** | Customizable CPU/Memory limits | 128 MB to 10 GB RAM | 0.25 to 16 vCPU, up to 120 GB RAM |
 | **Network Isolation** | Pod Network / Calico / Cilium | AWS VPC Lambda ENI | Dedicated AWS VPC Subnets & Security Groups |
 

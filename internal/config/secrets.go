@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
 	"strings"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/license"
@@ -144,6 +147,81 @@ func validateSecretReferences(p *PolicyConfig, errs *ValidationErrors, warns *[]
 	}
 }
 
+// backendSettings converts settings.secrets to the backends' settings.
+func (s SecretsSettingsConfig) backendSettings() secrets.Settings {
+	var out secrets.Settings
+	if v := s.Vault; v != nil {
+		out.Vault = secrets.VaultSettings{
+			Address:   v.Address,
+			Namespace: v.Namespace,
+			CACert:    v.CACert,
+			Auth: secrets.VaultAuthSettings{
+				Method:       v.Auth.Method,
+				Mount:        v.Auth.Mount,
+				Role:         v.Auth.Role,
+				TokenFile:    v.Auth.TokenFile,
+				JWTFile:      v.Auth.JWTFile,
+				RoleID:       v.Auth.RoleID,
+				SecretIDFile: v.Auth.SecretIDFile,
+			},
+		}
+	}
+	return out
+}
+
+// validateSecretsSettings checks settings.secrets offline. Empty fields are
+// fine: they fall back to environment variables, checked when a vault://
+// reference is resolved.
+func validateSecretsSettings(s SecretsSettingsConfig, prefix string, errs *ValidationErrors, warns *[]ValidationWarning) {
+	v := s.Vault
+	if v == nil {
+		return
+	}
+	prefix += ".secrets.vault"
+	if addr := strings.TrimSpace(v.Address); addr != "" {
+		u, err := url.Parse(addr)
+		switch {
+		case err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "":
+			*errs = append(*errs, ValidationError{Field: prefix + ".address", Message: "must be an http(s) URL such as https://vault.example.com:8200", Value: addr})
+		case u.Scheme == "http" && warns != nil && !isLoopbackHost(u.Hostname()):
+			*warns = append(*warns, ValidationWarning{Field: prefix + ".address", Message: "plain http sends the Vault token and secrets unencrypted; use https", Value: addr})
+		}
+	}
+	method := strings.ToLower(strings.TrimSpace(v.Auth.Method))
+	switch method {
+	case "", "token", "kubernetes", "approle":
+	default:
+		*errs = append(*errs, ValidationError{Field: prefix + ".auth.method", Message: "must be token, kubernetes or approle", Value: v.Auth.Method})
+	}
+	if method == "kubernetes" && strings.TrimSpace(v.Auth.Role) == "" && os.Getenv("GLFG_VAULT_AUTH_ROLE") == "" {
+		*errs = append(*errs, ValidationError{Field: prefix + ".auth.role", Message: "kubernetes auth needs the Vault role to log in as"})
+	}
+	if method == "approle" && strings.TrimSpace(v.Auth.RoleID) == "" && os.Getenv("VAULT_ROLE_ID") == "" {
+		*errs = append(*errs, ValidationError{Field: prefix + ".auth.role_id", Message: "approle auth needs a role ID (or VAULT_ROLE_ID)"})
+	}
+	for _, f := range []struct{ field, val, method string }{
+		{"role", v.Auth.Role, "kubernetes"},
+		{"jwt_file", v.Auth.JWTFile, "kubernetes"},
+		{"role_id", v.Auth.RoleID, "approle"},
+		{"secret_id_file", v.Auth.SecretIDFile, "approle"},
+	} {
+		if f.val != "" && method != f.method {
+			*errs = append(*errs, ValidationError{Field: prefix + ".auth." + f.field, Message: "only used with auth.method " + f.method, Value: f.val})
+		}
+	}
+	if v.Auth.TokenFile != "" && method != "" && method != "token" {
+		*errs = append(*errs, ValidationError{Field: prefix + ".auth.token_file", Message: "only used with auth.method token", Value: v.Auth.TokenFile})
+	}
+}
+
+func isLoopbackHost(h string) bool {
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
 // SecretGate decides whether a policy may resolve secret references. It
 // runs after the licence key (if it is itself a reference) is resolved and
 // before any other secret is fetched.
@@ -174,7 +252,8 @@ func LicenseSecretGate(_ context.Context, cfg *PolicyConfig) error {
 // SecretOptions configures ResolveSecrets.
 type SecretOptions struct {
 	// Resolver fetches and caches secrets. Nil uses a new resolver with the
-	// backends compiled into this build.
+	// backends compiled into this build. Either way the policy's
+	// settings.secrets is passed to its backends.
 	Resolver *secrets.Resolver
 	// Gate is the licence check. Nil uses LicenseSecretGate.
 	Gate SecretGate
@@ -241,6 +320,7 @@ func ResolveSecrets(ctx context.Context, cfg *PolicyConfig, opt SecretOptions) e
 	if res == nil {
 		res = secrets.NewResolver(nil)
 	}
+	res.WithSettings(cfg.Settings.Secrets.backendSettings())
 	gate := opt.Gate
 	if gate == nil {
 		gate = LicenseSecretGate

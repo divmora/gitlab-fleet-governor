@@ -400,7 +400,7 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
     }
   }
 
-  // Secret references (aws-secrets://, aws-ssm://) in credential fields
+  // Secret references (aws-secrets://, aws-ssm://, vault://) in credential fields
   const fields = secretFields(parsed);
   fields.forEach((f) => {
     checkSecretValue(f.value).forEach((issue) => {
@@ -412,9 +412,45 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
   if (refCount > 0) {
     warnings.push({
       path: 'settings',
-      message: `${refCount} secret reference(s) are fetched at run time. This needs an Enterprise licence (secrets.external) and read access for the run's AWS identity; check it with 'validate --resolve-secrets'.`,
+      message: `${refCount} secret reference(s) are fetched at run time. This needs an Enterprise licence (secrets.external) and read access for the run's AWS identity or Vault login; check it with 'validate --resolve-secrets'.`,
       severity: 'info',
     });
+  }
+
+  // settings.secrets.vault (mirrors the CLI validator)
+  const vault = parsed.settings?.secrets?.vault;
+  if (vault && typeof vault === 'object') {
+    const vp = 'settings.secrets.vault';
+    const addr = typeof vault.address === 'string' ? vault.address.trim() : '';
+    if (addr && !addr.startsWith('${')) {
+      let url: URL | undefined;
+      try { url = new URL(addr); } catch { url = undefined; }
+      if (!url || !['http:', 'https:'].includes(url.protocol) || !url.host) {
+        errors.push({ path: `${vp}.address`, message: 'Must be an http(s) URL such as https://vault.example.com:8200.', severity: 'error' });
+      } else if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+        warnings.push({ path: `${vp}.address`, message: 'Plain http sends the Vault token and secrets unencrypted; use https.', severity: 'warning' });
+      }
+    }
+    const auth = vault.auth ?? {};
+    const method = String(auth.method ?? '').toLowerCase();
+    if (method && !['token', 'kubernetes', 'approle'].includes(method)) {
+      errors.push({ path: `${vp}.auth.method`, message: `Invalid auth method '${auth.method}'. Allowed: token, kubernetes, approle.`, severity: 'error' });
+    }
+    if (method === 'kubernetes' && !auth.role) {
+      warnings.push({ path: `${vp}.auth.role`, message: 'Kubernetes auth needs a Vault role here or in GLFG_VAULT_AUTH_ROLE.', severity: 'warning' });
+    }
+    if (method === 'approle' && !auth.role_id) {
+      warnings.push({ path: `${vp}.auth.role_id`, message: 'AppRole auth needs a role ID here or in VAULT_ROLE_ID.', severity: 'warning' });
+    }
+    const only: [string, string][] = [['role', 'kubernetes'], ['jwt_file', 'kubernetes'], ['role_id', 'approle'], ['secret_id_file', 'approle']];
+    only.forEach(([k, m]) => {
+      if (auth[k] && method !== m) {
+        errors.push({ path: `${vp}.auth.${k}`, message: `Only used with auth.method ${m}.`, severity: 'error' });
+      }
+    });
+    if (auth.token_file && method && method !== 'token') {
+      errors.push({ path: `${vp}.auth.token_file`, message: 'Only used with auth.method token.', severity: 'error' });
+    }
   }
   (parsed.policies?.variables ?? []).forEach((v: any, idx: number) => {
     if (v && v.masked === false && isSecretReference(v.value)) {

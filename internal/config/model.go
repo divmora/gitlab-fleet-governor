@@ -78,6 +78,10 @@ type SettingsConfig struct {
 	// License contains commercial enterprise license configuration.
 	License LicenseSettingsConfig `yaml:"license,omitempty" json:"license,omitempty"`
 
+	// Secrets configures the secret stores that secret references are read
+	// from (Enterprise, secrets.external). The AWS stores need no settings.
+	Secrets SecretsSettingsConfig `yaml:"secrets,omitempty" json:"secrets,omitempty"`
+
 	// Notifications sends run and audit summaries to chat and alerting
 	// channels (Pro).
 	Notifications *NotificationsConfig `yaml:"notifications,omitempty" json:"notifications,omitempty"`
@@ -140,6 +144,57 @@ type LicenseSettingsConfig struct {
 
 	// CRLURL is the optional remote HTTPS URL for dynamic Certificate Revocation List synchronization.
 	CRLURL string `yaml:"crl_url,omitempty" json:"crl_url,omitempty"`
+}
+
+// SecretsSettingsConfig configures the secret reference backends.
+type SecretsSettingsConfig struct {
+	// Vault configures vault:// references (HashiCorp Vault KV v2). Each
+	// empty field falls back to the usual Vault environment variable.
+	Vault *VaultSettingsConfig `yaml:"vault,omitempty" json:"vault,omitempty"`
+}
+
+// VaultSettingsConfig is the Vault server and login used for vault://
+// references.
+type VaultSettingsConfig struct {
+	// Address is the Vault URL, e.g. https://vault.example.com:8200 (VAULT_ADDR).
+	Address string `yaml:"address,omitempty" json:"address,omitempty"`
+
+	// Namespace is the Vault Enterprise / HCP Vault namespace (VAULT_NAMESPACE).
+	Namespace string `yaml:"namespace,omitempty" json:"namespace,omitempty"`
+
+	// CACert is a PEM file of CA certificates for the Vault server (VAULT_CACERT).
+	CACert string `yaml:"ca_cert,omitempty" json:"ca_cert,omitempty"`
+
+	// Auth selects the login method.
+	Auth VaultAuthConfig `yaml:"auth,omitempty" json:"auth,omitempty"`
+}
+
+// VaultAuthConfig selects how the governor logs in to Vault. One login is
+// made per run, and the resulting token is masked.
+type VaultAuthConfig struct {
+	// Method is "token" (default), "kubernetes" or "approle" (GLFG_VAULT_AUTH_METHOD).
+	Method string `yaml:"method,omitempty" json:"method,omitempty"`
+
+	// Mount is the auth method's mount path; defaults to the method name (GLFG_VAULT_AUTH_MOUNT).
+	Mount string `yaml:"mount,omitempty" json:"mount,omitempty"`
+
+	// Role is the Kubernetes auth role (GLFG_VAULT_AUTH_ROLE).
+	Role string `yaml:"role,omitempty" json:"role,omitempty"`
+
+	// TokenFile is a file holding a Vault token (token method). Without it
+	// VAULT_TOKEN, then ~/.vault-token, is used.
+	TokenFile string `yaml:"token_file,omitempty" json:"token_file,omitempty"`
+
+	// JWTFile is the Kubernetes service account token file; defaults to
+	// /var/run/secrets/kubernetes.io/serviceaccount/token.
+	JWTFile string `yaml:"jwt_file,omitempty" json:"jwt_file,omitempty"`
+
+	// RoleID is the AppRole role ID (VAULT_ROLE_ID).
+	RoleID string `yaml:"role_id,omitempty" json:"role_id,omitempty"`
+
+	// SecretIDFile is a file holding the AppRole secret ID. Without it
+	// VAULT_SECRET_ID is used.
+	SecretIDFile string `yaml:"secret_id_file,omitempty" json:"secret_id_file,omitempty"`
 }
 
 // SetDefaults applies built-in default values to SettingsConfig.

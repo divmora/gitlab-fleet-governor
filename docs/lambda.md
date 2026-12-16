@@ -119,7 +119,7 @@ The config named by the function's own `CONFIG_SOURCE` / `CONFIG_FILE` / `CONFIG
 
 ### Secret references in the function's own config
 
-The function's own policy (`CONFIG_SOURCE` and friends) can name its credentials in AWS Secrets Manager or SSM Parameter Store (Enterprise, feature `secrets.external`; see [Secret References](configuration.md#secret-references)). The execution role fetches them at the start of each invocation, and each secret is fetched once per invocation.
+The function's own policy (`CONFIG_SOURCE` and friends) can name its credentials in AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault (Enterprise, feature `secrets.external`; see [Secret References](configuration.md#secret-references)). The execution role fetches them at the start of each invocation, and each secret is fetched once per invocation.
 
 ```yaml
 settings:
@@ -133,6 +133,8 @@ policies:
 ```
 
 The CloudFormation template grants the execution role read access to `GitLabTokenSecretArn`, `SecretReferenceArns` (`secretsmanager:GetSecretValue`), `ParameterReferenceArns` (`ssm:GetParameter`) and `SecretsKmsKeyArns` (`kms:Decrypt`). `GITLAB_TOKEN` itself is never resolved, so a token kept in Secrets Manager must be referenced from the policy as above.
+
+For `vault://` references, set `VAULT_ADDR` on the function and log in with AppRole (`GLFG_VAULT_AUTH_METHOD=approle`, `VAULT_ROLE_ID`, `VAULT_SECRET_ID`) or a token (`VAULT_TOKEN`). Lambda has no Kubernetes service account, and Vault's AWS auth method is not supported yet. The function must be able to reach Vault over the network (VPC or public endpoint).
 
 ---
 

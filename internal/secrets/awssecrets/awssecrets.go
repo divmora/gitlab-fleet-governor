@@ -30,10 +30,10 @@ import (
 )
 
 func init() {
-	secrets.RegisterBackend(secrets.SchemeAWSSecretsManager, func(ctx context.Context) (secrets.Backend, error) {
+	secrets.RegisterBackend(secrets.SchemeAWSSecretsManager, func(context.Context, secrets.Settings) (secrets.Backend, error) {
 		return NewSecretsManager(DefaultClients()), nil
 	})
-	secrets.RegisterBackend(secrets.SchemeAWSSSM, func(ctx context.Context) (secrets.Backend, error) {
+	secrets.RegisterBackend(secrets.SchemeAWSSSM, func(context.Context, secrets.Settings) (secrets.Backend, error) {
 		return NewParameterStore(DefaultClients()), nil
 	})
 	secrets.RegisterRefChecker(secrets.SchemeAWSSecretsManager, checkSecretsManagerRef)

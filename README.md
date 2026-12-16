@@ -51,7 +51,7 @@ Managing security baselines, branch protections, push rules, and compliance stan
 
 - 📚 **Compliance Starter Templates**: SOC 2, ISO/IEC 27001, PCI DSS, HIPAA, NIST SP 800-53 and FedRAMP Moderate policies with control mappings, created with `gitlab-fleet-governor init` ([templates](templates/README.md)).
 - 📜 **Declarative Policy-as-Code**: Author policies in interchangeable YAML or JSON with `${ENV_VAR:-default}` substitution.
-- 🔐 **Secret References (Enterprise)**: Point the GitLab token, licence key, CI/CD variable values, webhook secrets and notification URLs at AWS Secrets Manager or SSM Parameter Store (`aws-secrets://prod/gitlab#token`, `aws-ssm:///ci/sonar`). Fetched at run time with IRSA, the ECS task role or the Lambda role, each secret once per run, and masked in logs and diffs ([docs](docs/configuration.md#secret-references)).
+- 🔐 **Secret References (Enterprise)**: Point the GitLab token, licence key, CI/CD variable values, webhook secrets and notification URLs at AWS Secrets Manager, SSM Parameter Store or HashiCorp Vault (`aws-secrets://prod/gitlab#token`, `aws-ssm:///ci/sonar`, `vault://secret/gitlab#token`). Fetched at run time with IRSA, the ECS task role, the Lambda role or a Vault token, Kubernetes or AppRole login, each secret once per run, and masked in logs and diffs ([docs](docs/configuration.md#secret-references)).
 - 🌳 **Fleet-Scale Discovery**: Recursive Breadth-First Search (BFS) group hierarchy traversal with cycle detection and project filter pipelines.
 - 🛡️ **Governance Reconcilers** (highlights):
   1. **Push Rules**: Author emails, branch regexes, commit message format, file size limits, secret prevention, signed commits, and DCO sign-offs.
