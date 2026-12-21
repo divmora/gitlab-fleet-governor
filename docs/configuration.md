@@ -865,6 +865,46 @@ policies:
 
 Without this section the module still runs, with the 2FA check on and no `allowed_admins` check.
 
+### 20. `labels`
+
+Keeps the same group labels, with the same colours and descriptions, in every group a policy matches, and finds labels that drift from that set (Pro, feature `governance.labels`).
+
+```yaml
+policies:
+  labels:
+    groups:
+      - match: ["platform", "apps/*"]        # group full paths or path patterns
+        ensure:                               # created or updated at group level
+          - name: "type::bug"
+            color: "#CC0000"
+            description: "Something that worked is broken"
+          - name: "type::feature"
+            color: "#1F75CB"
+            description: "New behaviour for users"
+        managed_scopes: ["type", "bug", "maintenance", "priority"]
+        project_labels: report               # report | promote | prune
+        prune_unmanaged: false
+```
+
+- **`match`:** a group's full path, or a pattern such as `apps/*` (`*` stays within one path segment). Labels are created in each matched group; its subgroups and projects inherit them. A group or project is governed by its nearest matched group (itself or an ancestor), using the first entry that matches it.
+- **`ensure`:** missing labels are created and colour and description drift is fixed. Labels are never renamed. Colours are hex codes. Leave out `description` to keep the live one; an empty string clears it. A label that a matched ancestor group already has is inherited and not created again.
+- **`managed_scopes`:** in these scopes (the part of a scoped label before the last `::`), only the labels listed in `ensure` may exist. Scopes compare without regard to case. Anything else is a finding:
+  - a group label in a managed scope that isn't listed, such as `type::chore`;
+  - a project label in a managed scope, such as `bug::perf` next to the group's `bug::performance`;
+  - a label that differs from a listed one only in case;
+  - a project or subgroup label with the same name as a listed label (a shadow of the group label).
+- **`project_labels`:** what to do with those project labels.
+  - `report` (default) lists them with how many issues and merge requests use them.
+  - `promote` uses GitLab's promote-to-group label for shadows, which moves issues, merge requests and boards to the group label and removes the copies in the group's other projects. It only does this when the project's own group is the matched group that keeps the label; promoting from a subgroup would create a second copy there, so those are reported instead. Labels that aren't shadows are reported.
+  - `prune` deletes a project label only when no issue or merge request uses it, and otherwise reports the counts.
+- **`prune_unmanaged`:** deletes unlisted group labels in a managed scope, and subgroup copies of listed labels, when nothing uses them. Off by default: they are only reported.
+
+Deleting a label removes it from every issue and merge request that has it and cannot be undone. Nothing is deleted unless `project_labels: prune` or `prune_unmanaged: true` is set, and never a label that is in use. Usage is counted with the issues and merge requests APIs filtered by the label (all states), so the token must be able to see confidential issues. A label whose name the filter can't express (one with a comma, or named `None` or `Any`) is treated as in use. Epics and other work items that are not issues are not counted, so prune group labels with care where epics use them.
+
+To adopt the policy from what a fleet already has, run `export`: it writes the own labels of each exported top-level group as an `ensure` entry, with every scope in use listed in `managed_scopes` (skip it with `--skip-reconcilers labels`).
+
+A relabel option (move issues from `bug::perf` to `bug::performance`, then delete) is not part of this policy yet; the usage counts in the dry run show what to move by hand.
+
 ---
 
 ## Commercial License Resolution

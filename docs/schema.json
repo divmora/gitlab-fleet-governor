@@ -251,6 +251,41 @@
             "expiring_within_days": { "type": "integer", "minimum": 0, "description": "Audit only: report tokens that expire within this many days (LOW)." }
           }
         },
+        "labels": {
+          "type": "object",
+          "description": "Standard group labels, managed label scopes and stray project labels (Pro).",
+          "additionalProperties": false,
+          "properties": {
+            "groups": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["match"],
+                "properties": {
+                  "match": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Group full paths or path patterns such as apps/*." },
+                  "ensure": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["name", "color"],
+                      "properties": {
+                        "name": { "type": "string", "minLength": 1 },
+                        "color": { "type": "string", "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+                        "description": { "type": "string", "description": "Omit to leave the live description; empty clears it." }
+                      }
+                    }
+                  },
+                  "managed_scopes": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Scopes in which only the ensure labels may exist." },
+                  "project_labels": { "type": "string", "enum": ["report", "promote", "prune"], "default": "report" },
+                  "prune_unmanaged": { "type": "boolean", "default": false, "description": "Delete unlisted group labels in managed scopes when unused." }
+                }
+              }
+            }
+          }
+        },
         "access_tokens": {
           "type": "object",
           "description": "Rules the read-only access_tokens audit module checks personal, project and group access tokens against. Ignored by run.",

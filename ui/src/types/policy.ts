@@ -305,6 +305,27 @@ export interface AccessTokensConfig {
   expiring_within_days?: number;
 }
 
+export interface LabelItem {
+  name: string;
+  /** Hex colour, e.g. "#CC0000". */
+  color: string;
+  /** Omit to leave the live description; an empty string clears it. */
+  description?: string;
+}
+
+export interface LabelGroupPolicy {
+  /** Group full paths or path patterns such as "apps/*". */
+  match: string[];
+  ensure?: LabelItem[];
+  managed_scopes?: string[];
+  project_labels?: 'report' | 'promote' | 'prune';
+  prune_unmanaged?: boolean;
+}
+
+export interface LabelsConfig {
+  groups: LabelGroupPolicy[];
+}
+
 export interface PolicyModules {
   push_rules?: PushRulesConfig;
   repository_files?: RepositoryFileItem[];
@@ -322,6 +343,7 @@ export interface PolicyModules {
   webhooks?: WebhookItem[];
   members?: MembersConfig;
   access_tokens?: AccessTokensConfig;
+  labels?: LabelsConfig;
 }
 
 export interface PolicyConfig {

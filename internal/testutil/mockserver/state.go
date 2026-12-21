@@ -23,6 +23,9 @@ type State struct {
 	// Deploy keys (per project) and deploy tokens (per project or group)
 	deploy *deployState
 
+	// Project and group labels, and label usage counts
+	labelData *labelState
+
 	// Personal, project and group access tokens, and the user GET /user
 	// returns (0: any user)
 	accessTokens  *accessTokenState

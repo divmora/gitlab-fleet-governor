@@ -125,6 +125,7 @@ var DefaultTierFeatures = liblicense.TierFeatures{
 		"governance.secret_push_protection",
 		"governance.deploy_keys",
 		"governance.deploy_tokens",
+		"governance.labels",
 		"notify.*",
 		"report.*",
 	},
@@ -177,7 +178,8 @@ func RequiredTierForFeature(feature string) string {
 		"governance.job_token_scope",
 		"governance.secret_push_protection",
 		"governance.deploy_keys",
-		"governance.deploy_tokens":
+		"governance.deploy_tokens",
+		"governance.labels":
 		return "pro"
 	}
 	if strings.HasPrefix(strings.TrimSpace(strings.ToLower(feature)), "notify.") {

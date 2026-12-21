@@ -129,6 +129,11 @@ export function buildPolicyDAG(config?: PolicyConfig): PolicyDAGGraph {
         return data.retention_days ? `${data.retention_days}d cleanup` : 'active';
       case 'compliance':
         return data.framework_id ? `${data.framework_id}` : 'active';
+      case 'labels': {
+        const groups = Array.isArray(data?.groups) ? data.groups : [];
+        const count = groups.reduce((n: number, g: any) => n + (Array.isArray(g?.ensure) ? g.ensure.length : 0), 0);
+        return `${count} label(s)`;
+      }
       default:
         return 'active';
     }
@@ -136,6 +141,12 @@ export function buildPolicyDAG(config?: PolicyConfig): PolicyDAGGraph {
 
   // Reconciler Modules
   const reconcilers = [
+    {
+      key: 'labels',
+      label: 'Group Labels',
+      icon: '🏷️',
+      data: config?.policies?.labels,
+    },
     {
       key: 'push_rules',
       label: 'Push Rules Enforcer',
