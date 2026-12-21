@@ -7,6 +7,13 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.31.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.30.0...v0.31.0) (2026-12-21)
+
+
+### Features
+
+* **governance:** labels reconciler for standard group labels and managed scopes ([#205](https://github.com/divmora/gitlab-fleet-governor/issues/205)) ([08e86f9](https://github.com/divmora/gitlab-fleet-governor/commit/08e86f9e6c26d9e926107806c007c197975163d8)), refs [#204](https://github.com/divmora/gitlab-fleet-governor/issues/204)
+
 ## [0.30.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.29.0...v0.30.0) (2026-12-16)
 
 
