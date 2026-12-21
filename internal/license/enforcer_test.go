@@ -71,3 +71,28 @@ func TestResolveCRL_Empty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, crl)
 }
+
+// Kubernetes mounts Secret keys as symlinks into a "..data" directory in the
+// same mount, so the licence file opener must follow links that stay inside it.
+func TestResolveToken_KubernetesSecretMountSymlink(t *testing.T) {
+	mount := t.TempDir()
+	dataDir := filepath.Join(mount, "..2026_12_21_00_00_00.000000001")
+	require.NoError(t, os.Mkdir(dataDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dataDir, "license.key"), []byte("k8s-token\n"), 0o600))
+	require.NoError(t, os.Symlink(filepath.Base(dataDir), filepath.Join(mount, "..data")))
+	require.NoError(t, os.Symlink(filepath.Join("..data", "license.key"), filepath.Join(mount, "license.key")))
+
+	token, err := license.ResolveToken("", filepath.Join(mount, "license.key"))
+	require.NoError(t, err)
+	assert.Equal(t, "k8s-token", token)
+}
+
+func TestResolveToken_RelativePath(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "rel.lic"), []byte("rel-token"), 0o600))
+	t.Chdir(dir)
+
+	token, err := license.ResolveToken("", "./sub/../rel.lic")
+	require.NoError(t, err)
+	assert.Equal(t, "rel-token", token)
+}
