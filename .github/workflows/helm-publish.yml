@@ -2,7 +2,10 @@ name: Helm Chart Publish
 
 # Pushes deploy/helm/gitlab-fleet-governor to oci://ghcr.io/divmora/charts on
 # every release tag. release-please keeps the chart version equal to the app
-# version, so the chart for v0.24.0 is published as 0.24.0.
+# version, so the chart for v0.24.0 is published as 0.24.0. The published
+# chart pins the release image by digest: the shared workflow waits for
+# docker-publish (ci.yml) to push ghcr.io/divmora/gitlab-fleet-governor:<appVersion>
+# and writes that digest into image.digest in the packaged values.yaml.
 on:
   push:
     tags: [ 'v*.*.*' ]
@@ -23,3 +26,4 @@ jobs:
     with:
       chart-directory: 'deploy/helm/gitlab-fleet-governor'
       tag-name: ${{ inputs.tag_name || '' }}
+      image-repository: 'ghcr.io/divmora/gitlab-fleet-governor'
