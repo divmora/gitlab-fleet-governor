@@ -84,7 +84,7 @@ func ResolveToken(key, file string) (string, error) {
 			return "", errors.New("invalid license file path: contains null byte")
 		}
 
-		f, err := os.Open(cleanPath)
+		f, err := openLicenseFile(cleanPath)
 		if err != nil {
 			return "", fmt.Errorf("failed to open license file %q: %w", cleanPath, err)
 		}
@@ -117,6 +117,23 @@ func ResolveToken(key, file string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(token), nil
+}
+
+// openLicenseFile opens the operator-configured licence file. The path is
+// split into its directory and final element, and the file is opened through
+// an os.Root scoped to that directory, so the open cannot be redirected
+// outside it by ".." elements or by a symlink in the final element.
+func openLicenseFile(path string) (*os.File, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(filepath.Dir(abs))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(filepath.Base(abs))
 }
 
 // Enforce evaluates the active execution context against the Business Source License 1.1 terms:
