@@ -175,7 +175,7 @@ helm install governor oci://ghcr.io/divmora/charts/gitlab-fleet-governor \
 |---|---|---|
 | `image.repository` | `ghcr.io/divmora/gitlab-fleet-governor` | Image repository |
 | `image.tag` | `""` | Defaults to the chart `appVersion` |
-| `image.digest` | `""` | `sha256:...`, overrides `tag` |
+| `image.digest` | release digest | `sha256:...`, overrides `tag`. Charts published from release tags set it to the digest of the matching release image; set `""` to pull by tag instead. |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | |
 | `nameOverride` / `fullnameOverride` | `""` | Fullname is capped at 40 characters so CronJob names fit |
