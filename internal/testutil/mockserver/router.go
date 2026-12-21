@@ -146,6 +146,12 @@ func (rt *Router) routeProjects(w http.ResponseWriter, r *http.Request, sub stri
 		}
 		http.NotFound(w, r)
 	case "merge_requests":
+		if len(parts) == 2 && r.Method == http.MethodGet && r.URL.Query().Get("labels") != "" {
+			if p, ok := rt.state.GetProject(unescapedID); ok {
+				rt.serveLabelUsage(w, r, "project", p.ID, 1)
+				return
+			}
+		}
 		mrIIDStr := ""
 		if len(parts) > 2 {
 			mrIIDStr = parts[2]
@@ -208,6 +214,15 @@ func (rt *Router) routeProjects(w http.ResponseWriter, r *http.Request, sub stri
 		rt.handleJobTokenScope(w, r, unescapedID, parts[2:])
 	case "security_settings":
 		rt.handleSecuritySettings(w, r, unescapedID)
+	case "labels":
+		rt.handleLabels(w, r, "project", unescapedID, parts[2:])
+	case "issues":
+		p, ok := rt.state.GetProject(unescapedID)
+		if !ok || len(parts) != 2 || r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		rt.serveLabelUsage(w, r, "project", p.ID, 0)
 	case "deploy_keys":
 		rt.handleProjectDeployKeys(w, r, unescapedID, parts[2:])
 	case "deploy_tokens":
@@ -1073,6 +1088,11 @@ func (rt *Router) routeGroups(w http.ResponseWriter, r *http.Request, sub string
 		rt.handleGroupVariables(w, r, groupID, lastPart)
 		return
 	}
+	if secondLastPart == "labels" {
+		groupID := strings.Join(parts[:len(parts)-2], "/")
+		rt.handleLabels(w, r, "group", groupID, parts[len(parts)-1:])
+		return
+	}
 	if secondLastPart == "deploy_tokens" {
 		groupID := strings.Join(parts[:len(parts)-2], "/")
 		rt.handleDeployTokens(w, r, "group", groupID, parts[len(parts)-1:])
@@ -1112,6 +1132,22 @@ func (rt *Router) routeGroups(w http.ResponseWriter, r *http.Request, sub string
 	case "deploy_tokens":
 		groupID := strings.Join(parts[:len(parts)-1], "/")
 		rt.handleDeployTokens(w, r, "group", groupID, nil)
+		return
+	case "labels":
+		groupID := strings.Join(parts[:len(parts)-1], "/")
+		rt.handleLabels(w, r, "group", groupID, nil)
+		return
+	case "issues", "merge_requests":
+		g, ok := rt.state.GetGroup(strings.Join(parts[:len(parts)-1], "/"))
+		if !ok || r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		idx := 0
+		if lastPart == "merge_requests" {
+			idx = 1
+		}
+		rt.serveLabelUsage(w, r, "group", g.ID, idx)
 		return
 	case "access_tokens":
 		groupID := strings.Join(parts[:len(parts)-1], "/")

@@ -48,12 +48,13 @@ var driftSections = []driftSection{
 	{"pipeline_retention", "governance.pipeline_retention", SeverityLow, func(p *config.PoliciesConfig) bool { return p.PipelineRetention != nil }},
 	{"target_branch_rules", "governance.target_branch_rules", SeverityLow, func(p *config.PoliciesConfig) bool { return p.TargetBranchRules != nil }},
 	{"compliance", "governance.compliance_frameworks", SeverityLow, func(p *config.PoliciesConfig) bool { return p.Compliance != nil }},
+	{"labels", "governance.labels", SeverityLow, func(p *config.PoliciesConfig) bool { return p.Labels != nil && len(p.Labels.Groups) > 0 }},
 }
 
 // driftGroupSections are the sections whose reconcilers check groups as
 // well as projects. The others skip groups or return no-op without
 // reading anything, which would give a PASS finding that isn't evidence.
-var driftGroupSections = map[string]bool{"push_rules": true, "variables": true, "members": true}
+var driftGroupSections = map[string]bool{"push_rules": true, "variables": true, "members": true, "labels": true}
 
 // driftSectionRank orders findings the same way as driftSections.
 func driftSectionRank(name string) int {

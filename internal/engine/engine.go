@@ -447,6 +447,9 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 	if cfg.Policies.DeployTokens != nil {
 		requiredFeatures = append(requiredFeatures, "governance.deploy_tokens")
 	}
+	if cfg.Policies.Labels != nil {
+		requiredFeatures = append(requiredFeatures, "governance.labels")
+	}
 	if os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" || os.Getenv("AWS_LAMBDA_RUNTIME_API") != "" {
 		requiredFeatures = append(requiredFeatures, "runtime.lambda")
 	}

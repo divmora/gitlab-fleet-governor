@@ -165,6 +165,17 @@ func ExportFleetPolicy(ctx context.Context, opts ExportOptions) ([]byte, error) 
 		return nil, err
 	}
 
+	// Group labels: one labels policy per exported top-level group, so an
+	// existing fleet can adopt the policy from the labels it already has.
+	if !opts.SkipReconcilers["labels"] {
+		labelsCfg, err := inspectGroupLabels(ctx, opts.Client, fleet)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("labels: %v", err))
+		} else if labelsCfg != nil {
+			normalizedPolicies.Labels = labelsCfg
+		}
+	}
+
 	// Log divergence warnings to stderr
 	for _, w := range warnings {
 		slog.Warn(w)
@@ -1496,4 +1507,74 @@ func containerNameRegexDelete(cep *gitlab.ContainerExpirationPolicy) string {
 		return cep.NameRegexDelete //nolint:staticcheck // SA1019: see above.
 	}
 	return cep.NameRegex
+}
+
+// inspectGroupLabels writes the own labels of each discovered group whose
+// parent wasn't discovered (the top of each exported hierarchy) as a
+// labels policy entry. Subgroups inherit those labels, so they are not
+// exported separately. Returns nil when no group has labels.
+func inspectGroupLabels(ctx context.Context, client glclient.GitLabClient, fleet *discovery.TargetFleet) (*config.LabelsConfig, error) {
+	if fleet == nil || len(fleet.Groups) == 0 {
+		return nil, nil
+	}
+	var roots []*discovery.TargetGroup
+	for _, g := range fleet.Groups {
+		if _, parentFound := fleet.Groups[g.ParentID]; g.ParentID == 0 || !parentFound {
+			roots = append(roots, g)
+		}
+	}
+	sort.Slice(roots, func(i, j int) bool { return roots[i].FullPath < roots[j].FullPath })
+
+	out := &config.LabelsConfig{}
+	for _, g := range roots {
+		policy, err := ExportGroupLabels(ctx, client, g.ID, g.FullPath)
+		if err != nil {
+			return nil, err
+		}
+		if len(policy.Ensure) > 0 {
+			out.Groups = append(out.Groups, policy)
+		}
+	}
+	if len(out.Groups) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// ExportGroupLabels returns a group's own labels as a labels policy entry
+// matching that group, with every scope in use listed as managed.
+func ExportGroupLabels(ctx context.Context, client glclient.GitLabClient, groupID int64, fullPath string) (config.LabelGroupPolicy, error) {
+	policy := config.LabelGroupPolicy{Match: []string{fullPath}}
+	scopes := map[string]bool{}
+	for page := int64(1); ; {
+		labels, resp, err := client.GroupLabels().ListGroupLabels(groupID, &gitlab.ListGroupLabelsOptions{
+			ListOptions:             gitlab.ListOptions{PerPage: 100, Page: page},
+			IncludeAncestorGroups:   ptrBool(false),
+			IncludeDescendantGroups: ptrBool(false),
+			OnlyGroupLabels:         ptrBool(true),
+		}, gitlab.WithContext(ctx))
+		if err != nil {
+			return policy, fmt.Errorf("failed to list labels of group %s: %w", fullPath, err)
+		}
+		for _, l := range labels {
+			if l == nil {
+				continue
+			}
+			desc := l.Description
+			policy.Ensure = append(policy.Ensure, config.LabelConfig{Name: l.Name, Color: l.Color, Description: &desc})
+			if sc := config.LabelScope(l.Name); sc != "" {
+				scopes[sc] = true
+			}
+		}
+		if resp == nil || resp.NextPage == 0 || resp.NextPage <= page {
+			break
+		}
+		page = resp.NextPage
+	}
+	sort.Slice(policy.Ensure, func(i, j int) bool { return policy.Ensure[i].Name < policy.Ensure[j].Name })
+	for sc := range scopes {
+		policy.ManagedScopes = append(policy.ManagedScopes, sc)
+	}
+	sort.Strings(policy.ManagedScopes)
+	return policy, nil
 }

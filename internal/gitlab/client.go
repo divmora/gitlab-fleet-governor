@@ -49,6 +49,9 @@ type Client struct {
 	securitySettings      SecuritySettingsService
 	deployKeys            DeployKeysService
 	deployTokens          DeployTokensService
+	labels                LabelsService
+	groupLabels           GroupLabelsService
+	issues                IssuesService
 	projectAccessTokens   ProjectAccessTokensService
 	groupAccessTokens     GroupAccessTokensService
 	personalAccessTokens  PersonalAccessTokensService
@@ -221,6 +224,21 @@ func WithDeployKeysService(s DeployKeysService) ClientOption {
 	return func(c *Client) { c.deployKeys = s }
 }
 
+// WithLabelsService overrides the default LabelsService.
+func WithLabelsService(s LabelsService) ClientOption {
+	return func(c *Client) { c.labels = s }
+}
+
+// WithGroupLabelsService overrides the default GroupLabelsService.
+func WithGroupLabelsService(s GroupLabelsService) ClientOption {
+	return func(c *Client) { c.groupLabels = s }
+}
+
+// WithIssuesService overrides the default IssuesService.
+func WithIssuesService(s IssuesService) ClientOption {
+	return func(c *Client) { c.issues = s }
+}
+
 // WithDeployTokensService overrides the default DeployTokensService.
 func WithDeployTokensService(s DeployTokensService) ClientOption {
 	return func(c *Client) { c.deployTokens = s }
@@ -376,6 +394,15 @@ func NewClient(auth *ResolvedAuth, opts ...ClientOption) (*Client, error) {
 	if c.deployTokens == nil {
 		c.deployTokens = rawClient.DeployTokens
 	}
+	if c.labels == nil {
+		c.labels = rawClient.Labels
+	}
+	if c.groupLabels == nil {
+		c.groupLabels = rawClient.GroupLabels
+	}
+	if c.issues == nil {
+		c.issues = rawClient.Issues
+	}
 	if c.projectAccessTokens == nil {
 		c.projectAccessTokens = rawClient.ProjectAccessTokens
 	}
@@ -453,6 +480,9 @@ func (c *Client) JobTokenScope() JobTokenScopeService                 { return c
 func (c *Client) SecuritySettings() SecuritySettingsService           { return c.securitySettings }
 func (c *Client) DeployKeys() DeployKeysService                       { return c.deployKeys }
 func (c *Client) DeployTokens() DeployTokensService                   { return c.deployTokens }
+func (c *Client) Labels() LabelsService                               { return c.labels }
+func (c *Client) GroupLabels() GroupLabelsService                     { return c.groupLabels }
+func (c *Client) Issues() IssuesService                               { return c.issues }
 func (c *Client) ProjectAccessTokens() ProjectAccessTokensService     { return c.projectAccessTokens }
 func (c *Client) GroupAccessTokens() GroupAccessTokensService         { return c.groupAccessTokens }
 func (c *Client) PersonalAccessTokens() PersonalAccessTokensService   { return c.personalAccessTokens }
@@ -824,6 +854,9 @@ type defaultMergeRequestsService struct{ client *gitlab.Client }
 
 func (s *defaultMergeRequestsService) ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.BasicMergeRequest, *gitlab.Response, error) {
 	return s.client.MergeRequests.ListProjectMergeRequests(pid, opt, options...)
+}
+func (s *defaultMergeRequestsService) ListGroupMergeRequests(gid any, opt *gitlab.ListGroupMergeRequestsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.BasicMergeRequest, *gitlab.Response, error) {
+	return s.client.MergeRequests.ListGroupMergeRequests(gid, opt, options...)
 }
 func (s *defaultMergeRequestsService) GetMergeRequest(pid any, mr int64, opt *gitlab.GetMergeRequestsOptions, options ...gitlab.RequestOptionFunc) (*gitlab.MergeRequest, *gitlab.Response, error) {
 	return s.client.MergeRequests.GetMergeRequest(pid, mr, opt, options...)

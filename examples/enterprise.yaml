@@ -78,6 +78,20 @@ policies:
     revoke_expired: true
     expiring_within_days: 14
 
+  # 0c2. Standard group labels and managed label scopes
+  labels:
+    groups:
+      - match: ["enterprise-fleet"]
+        ensure:
+          - name: "type::bug"
+            color: "#CC0000"
+            description: "Something that worked is broken"
+          - name: "type::feature"
+            color: "#1F75CB"
+            description: "New behaviour for users"
+        managed_scopes: ["type"]
+        project_labels: report
+
   # 0d. Access tokens (read-only audit; `run` ignores this section)
   access_tokens:
     allowed_scopes: ["read_api", "read_repository"]

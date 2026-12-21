@@ -674,3 +674,46 @@ func TestExportFleetPolicy_DirectProjectLookup(t *testing.T) {
 	assert.Equal(t, proj.ID, parsedCfg.Targets.ProjectSelector.IDRange.Max)
 	require.NotNil(t, parsedCfg.Policies.PushRules)
 }
+
+func TestExportFleetPolicy_GroupLabels(t *testing.T) {
+	ctx := context.Background()
+	server := mockserver.NewMockGitLabServer()
+	defer server.Close()
+
+	grp := &gitlab.Group{ID: 10, Name: "enterprise-fleet", Path: "enterprise-fleet", FullPath: "enterprise-fleet"}
+	sub := &gitlab.Group{ID: 11, Name: "apps", Path: "apps", FullPath: "enterprise-fleet/apps", ParentID: 10}
+	server.State().AddGroup(grp)
+	server.State().AddGroup(sub)
+	proj := &gitlab.Project{ID: 101, Name: "svc-a", Path: "svc-a", PathWithNamespace: "enterprise-fleet/svc-a", DefaultBranch: "main"}
+	server.State().AddProject(proj)
+	server.State().AddGroupProject(grp.ID, proj.ID)
+	server.State().AddLabel("group", 10, gitlab.Label{Name: "type::feature", Color: "#1F75CB", Description: "New behaviour for users"})
+	server.State().AddLabel("group", 10, gitlab.Label{Name: "type::bug", Color: "#CC0000"})
+	server.State().AddLabel("group", 10, gitlab.Label{Name: "security", Color: "#000000"})
+	server.State().AddLabel("group", 11, gitlab.Label{Name: "apps-only", Color: "#000000"})
+
+	client, err := glclient.NewClientFromConfig(&config.GitLabSettingsConfig{BaseURL: server.BaseURL(), Token: "mock-token"})
+	require.NoError(t, err)
+	rec := true
+	cfg := &config.PolicyConfig{Targets: config.TargetSelectors{GroupSelector: &config.GroupSelector{
+		GroupPathsInclude: []string{"enterprise-fleet"}, Recursive: &rec,
+	}}}
+
+	yamlBytes, err := export.ExportFleetPolicy(ctx, export.ExportOptions{Client: client, Config: cfg, SkipReconcilers: map[string]bool{}})
+	require.NoError(t, err)
+	exported, err := config.LoadFromBytes(ctx, yamlBytes)
+	require.NoError(t, err)
+	require.NotNil(t, exported.Policies.Labels)
+	require.Len(t, exported.Policies.Labels.Groups, 1, "subgroups inherit the top group's labels and are not exported")
+	g := exported.Policies.Labels.Groups[0]
+	assert.Equal(t, []string{"enterprise-fleet"}, g.Match)
+	assert.Equal(t, []string{"type"}, g.ManagedScopes)
+	require.Len(t, g.Ensure, 3)
+	assert.Equal(t, "security", g.Ensure[0].Name)
+	assert.Equal(t, "type::feature", g.Ensure[2].Name)
+	assert.Equal(t, "New behaviour for users", *g.Ensure[2].Description)
+
+	yamlBytes, err = export.ExportFleetPolicy(ctx, export.ExportOptions{Client: client, Config: cfg, SkipReconcilers: map[string]bool{"labels": true}})
+	require.NoError(t, err)
+	assert.NotContains(t, string(yamlBytes), "labels:")
+}

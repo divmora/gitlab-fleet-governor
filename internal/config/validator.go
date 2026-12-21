@@ -379,6 +379,7 @@ func validatePolicies(p *PoliciesConfig, prefix string, errs *ValidationErrors, 
 		return
 	}
 	validateGroupSettings(p.GroupSettings, prefix+".group_settings", errs)
+	validateLabels(p.Labels, prefix+".labels", errs)
 	validateJobTokenScope(p.JobTokenScope, prefix+".job_token_scope", errs)
 	validateDeployKeys(p.DeployKeys, prefix+".deploy_keys", errs)
 	validateDeployTokens(p.DeployTokens, prefix+".deploy_tokens", errs)

@@ -131,6 +131,21 @@ export const ReconcilerCheatSheet: React.FC = () => {
     tag_list: ["docker", "linux-amd64"]`,
     },
     {
+      name: 'labels',
+      scope: 'Group & Project',
+      desc: 'Standard group labels (created, colour and description kept in line, never renamed). Labels in managed scopes that the policy does not list are reported; project labels can be promoted to the group or deleted when unused.',
+      yamlSnippet: `labels:
+  groups:
+    - match: ["platform", "apps/*"]
+      ensure:
+        - name: "type::bug"
+          color: "#CC0000"
+          description: "Something that worked is broken"
+      managed_scopes: ["type", "priority"]
+      project_labels: report   # report | promote | prune
+      prune_unmanaged: false`,
+    },
+    {
       name: 'compliance',
       scope: 'Project',
       desc: 'GraphQL compliance framework labels (SOC2, HIPAA, PCI-DSS, ISO27001).',

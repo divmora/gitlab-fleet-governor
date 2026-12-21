@@ -73,6 +73,7 @@ Managing security baselines, branch protections, push rules, and compliance stan
   17. **Webhooks & Integrations**: Organization webhook endpoint provisioning, trigger filters, HMAC secret tokens, SSL verification.
   18. **Members & Access Audit**: Over-privileged user detection, mandatory expiration dates, inherited maintainer deduplication.
   19. **Repository Files**: Declarative cross-repo file synchronization (CODEOWNERS, SECURITY.md).
+  20. **Labels**: Standard group labels with consistent colours and descriptions, managed label scopes, and stray or shadowing project labels reported, promoted to the group, or deleted when unused.
 - ⚡ **High Resilience & Concurrency**: Bounded worker pool, token-bucket rate limiting, reactive 429 backoff with full jitter, keyset streaming pagination.
 - 🔍 **Fleet-Wide Compliance & Security Auditing**: Dedicated non-mutating `audit` command inspecting user access expiration hygiene, protected branch security posture, and protected environment deployment approval gates.
 - 🔑 **Credential Audit**: `audit` reports deploy keys, deploy tokens and personal, project and group access tokens with risky scopes, no or distant expiry, upcoming expiry, or no recent use. Personal access tokens need an administrator token and are reported once per instance; without one they are listed as "Not checked".

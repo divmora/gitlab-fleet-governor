@@ -294,6 +294,46 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
       });
     }
 
+    // Labels
+    if (p.labels !== undefined) {
+      const groups = p.labels?.groups;
+      if (!Array.isArray(groups) || groups.length === 0) {
+        errors.push({ path: 'policies.labels.groups', message: 'labels.groups must list at least one labels policy.', severity: 'error' });
+      } else {
+        groups.forEach((g: any, idx: number) => {
+          const prefix = `policies.labels.groups[${idx}]`;
+          if (!Array.isArray(g?.match) || g.match.length === 0) {
+            errors.push({ path: `${prefix}.match`, message: "'match' must list at least one group path or pattern.", severity: 'error' });
+          }
+          if (g?.project_labels !== undefined && !['report', 'promote', 'prune'].includes(String(g.project_labels).toLowerCase())) {
+            errors.push({ path: `${prefix}.project_labels`, message: "project_labels must be 'report', 'promote' or 'prune'.", severity: 'error' });
+          }
+          const seen = new Set<string>();
+          (Array.isArray(g?.ensure) ? g.ensure : []).forEach((l: any, lIdx: number) => {
+            const name = typeof l?.name === 'string' ? l.name : '';
+            if (!name.trim()) {
+              errors.push({ path: `${prefix}.ensure[${lIdx}].name`, message: 'Label name is required.', severity: 'error' });
+            } else if (seen.has(name.toLowerCase())) {
+              errors.push({ path: `${prefix}.ensure[${lIdx}].name`, message: `Label '${name}' is listed more than once.`, severity: 'error' });
+            }
+            seen.add(name.toLowerCase());
+            if (typeof l?.color !== 'string' || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(l.color.trim())) {
+              errors.push({ path: `${prefix}.ensure[${lIdx}].color`, message: "color must be a hex colour such as '#CC0000'.", severity: 'error' });
+            }
+          });
+          (Array.isArray(g?.managed_scopes) ? g.managed_scopes : []).forEach((sc: any, sIdx: number) => {
+            const v = typeof sc === 'string' ? sc.trim() : '';
+            if (!v || v.startsWith('::') || v.endsWith('::')) {
+              errors.push({ path: `${prefix}.managed_scopes[${sIdx}]`, message: "Scope must be a name such as 'type' (without ::).", severity: 'error' });
+            }
+          });
+          if (g?.prune_unmanaged === true || g?.project_labels === 'prune') {
+            warnings.push({ path: prefix, message: 'Pruning deletes unused labels permanently. Labels in use are only reported.', severity: 'warning' });
+          }
+        });
+      }
+    }
+
     // Approval Rules
     if (p.approval_rules?.rules && Array.isArray(p.approval_rules.rules)) {
       p.approval_rules.rules.forEach((ar: any, idx: number) => {

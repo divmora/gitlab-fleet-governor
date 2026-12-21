@@ -1,6 +1,6 @@
 # Operations Suite
 
-GitLab Fleet Governor implements an ordered suite of 15 declarative governance reconcilers. Each reconciler inspects the live resource state ($S_L$), compares it against the desired policy declaration ($S_D$), produces an attribute diff ($S_D \ominus S_L$), and idempotently applies mutations when dry-run is disabled.
+GitLab Fleet Governor implements an ordered suite of declarative governance reconcilers. Each reconciler inspects the live resource state ($S_L$), compares it against the desired policy declaration ($S_D$), produces an attribute diff ($S_D \ominus S_L$), and idempotently applies mutations when dry-run is disabled.
 
 ---
 
@@ -10,6 +10,7 @@ Operations execute sequentially per targeted project/group in the following dete
 
 | Order | Operation Identifier | Scope | Mutating API Endpoints |
 |---|---|---|---|
+| 7 | `labels` | Group & Project | `GET/POST/PUT/DELETE /groups/:id/labels`, `GET/DELETE /projects/:id/labels`, `PUT /projects/:id/labels/:id/promote`, `GET /projects/:id/issues`, `/merge_requests` (usage counts) |
 | 10 | `push_rules` | Project & Group | `GET/POST/PUT /projects/:id/push_rule`, `GET/POST/PUT /groups/:id/push_rule` |
 | 15 | `repository_files` | Project | `GET/POST/PUT /projects/:id/repository/files/:file_path`, `POST /projects/:id/merge_requests` |
 | 20 | `protected_branches` | Project | `GET/POST/PATCH/DELETE /projects/:id/protected_branches/:name` |
@@ -107,6 +108,15 @@ Operations execute sequentially per targeted project/group in the following dete
 - **Over-Privileged Detection**: Identifies and reports users whose role exceeds `max_access_level` (e.g. unexpected Maintainer/Owner grants).
 - **Expiration Date Enforcement**: Verifies that every direct project member has an `expires_at` date configured within `max_expiration_days`.
 - **Inherited Maintainer Deduplication**: Identifies redundant direct project permissions where group inheritance already provides sufficient access.
+
+### 15. Labels Reconciler (`labels`)
+- **Runs at order 7**, right after `group_settings`. Groups run before projects, so a standard label exists before projects are checked against it.
+- **Governing policy**: the first `policies.labels.groups` entry that matches the group or project's nearest matched group (itself or an ancestor).
+- **Group, matched**: lists the group's own labels (`only_group_labels`, no ancestors or descendants). Missing `ensure` labels are created unless an ancestor group already has one with that name; colour (compared as normalised hex) and description drift is updated. Labels are never renamed.
+- **Group or subgroup, any**: own labels in a managed scope that aren't listed, labels that differ from a listed one only in case, and subgroup copies of listed labels are findings. With `prune_unmanaged` they are deleted when unused; otherwise `AUDIT` with usage counts.
+- **Project**: own project labels (`include_ancestor_groups=false`) that shadow a listed label or sit in a managed scope are findings, handled by `project_labels` (`report`, `promote`, `prune`). Promote only runs when the project's own group is the matched group, because GitLab promotes into the project's direct parent group.
+- **Usage counts**: `GET .../issues` and `GET .../merge_requests` with `labels=<name>&state=all&scope=all&per_page=1`, read from `X-Total`. A missing total with a next page counts as at least two. Names the filter can't express (commas, `None`, `Any`) count as in use. A label is deleted only when both counts are zero.
+- **Audit**: the `policy_drift` module checks `labels` on projects and groups (`LOW`).
 
 ---
 
@@ -220,10 +230,10 @@ Compares the live settings of every targeted project with each section of the po
   |---|---|
   | `HIGH` | `approval_rules`, `protected_branches`, `protected_environments`, `secret_push_protection` |
   | `MEDIUM` | `push_rules`, `protected_tags`, `project_settings`, `job_token_scope`, `variables`, `runners`, `webhooks`, `members` |
-  | `LOW` | `pipeline_retention`, `target_branch_rules`, `compliance` |
+  | `LOW` | `pipeline_retention`, `target_branch_rules`, `compliance`, `labels` |
 
   Severity is lowered for archived and inactive projects, as in the other modules.
-- **Groups:** `push_rules`, `variables` and `members` are also checked on every targeted group.
+- **Groups:** `push_rules`, `variables`, `members` and `labels` are also checked on every targeted group.
 - **Left out:**
   - `group_settings`, `repository_files`, `deploy_keys` and `deploy_tokens` already compare against the policy in their own modules. `access_tokens` has no reconciler and is checked only by its audit module.
   - `branch_merges` is an automation, not a control.

@@ -32,6 +32,9 @@ type GitLabClient interface {
 	SecuritySettings() SecuritySettingsService
 	DeployKeys() DeployKeysService
 	DeployTokens() DeployTokensService
+	Labels() LabelsService
+	GroupLabels() GroupLabelsService
+	Issues() IssuesService
 	ProjectAccessTokens() ProjectAccessTokensService
 	GroupAccessTokens() GroupAccessTokensService
 	PersonalAccessTokens() PersonalAccessTokensService
@@ -211,6 +214,7 @@ type BranchesService interface {
 // MergeRequestsService abstracts merge request creation, listing, inspection, and auto-merge operations.
 type MergeRequestsService interface {
 	ListProjectMergeRequests(pid any, opt *gitlab.ListProjectMergeRequestsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.BasicMergeRequest, *gitlab.Response, error)
+	ListGroupMergeRequests(gid any, opt *gitlab.ListGroupMergeRequestsOptions, options ...gitlab.RequestOptionFunc) ([]*gitlab.BasicMergeRequest, *gitlab.Response, error)
 	GetMergeRequest(pid any, mr int64, opt *gitlab.GetMergeRequestsOptions, options ...gitlab.RequestOptionFunc) (*gitlab.MergeRequest, *gitlab.Response, error)
 	CreateMergeRequest(pid any, opt *gitlab.CreateMergeRequestOptions, options ...gitlab.RequestOptionFunc) (*gitlab.MergeRequest, *gitlab.Response, error)
 	AcceptMergeRequest(pid any, mr int64, opt *gitlab.AcceptMergeRequestOptions, options ...gitlab.RequestOptionFunc) (*gitlab.MergeRequest, *gitlab.Response, error)
@@ -238,3 +242,12 @@ type GroupAccessTokensService = gitlab.GroupAccessTokensServiceInterface
 
 // PersonalAccessTokensService reads personal access tokens.
 type PersonalAccessTokensService = gitlab.PersonalAccessTokensServiceInterface
+
+// LabelsService manages project labels.
+type LabelsService = gitlab.LabelsServiceInterface
+
+// GroupLabelsService manages group labels.
+type GroupLabelsService = gitlab.GroupLabelsServiceInterface
+
+// IssuesService lists project and group issues (used to count label usage).
+type IssuesService = gitlab.IssuesServiceInterface

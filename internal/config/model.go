@@ -392,6 +392,10 @@ type PoliciesConfig struct {
 	// GroupSettings configures group-level security and membership settings.
 	GroupSettings *GroupSettingsConfig `yaml:"group_settings,omitempty" json:"group_settings,omitempty"`
 
+	// Labels keeps standard group labels in matched groups and reports or
+	// cleans up labels in managed scopes.
+	Labels *LabelsConfig `yaml:"labels,omitempty" json:"labels,omitempty"`
+
 	// InstanceUsers configures the instance_users audit module (instance
 	// administrators, external users and users without 2FA). Audit only.
 	InstanceUsers *InstanceUsersConfig `yaml:"instance_users,omitempty" json:"instance_users,omitempty"`

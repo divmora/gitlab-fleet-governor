@@ -28,10 +28,11 @@ func NewOperationsRegistry(client gitlab.GitLabClient) *OperationsRegistry {
 	}
 }
 
-// NewDefaultRegistry instantiates an OperationsRegistry pre-loaded with all 15 governance reconcilers.
+// NewDefaultRegistry instantiates an OperationsRegistry pre-loaded with all governance reconcilers.
 func NewDefaultRegistry(client gitlab.GitLabClient) *OperationsRegistry {
 	reg := NewOperationsRegistry(client)
 	reg.Register(NewGroupSettingsReconciler())
+	reg.Register(NewLabelsReconciler())
 	reg.Register(NewPushRulesReconciler())
 	reg.Register(NewSecretPushProtectionReconciler())
 	reg.Register(NewRepositoryFilesReconciler())
