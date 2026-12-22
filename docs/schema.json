@@ -404,7 +404,10 @@
                   "name": { "type": "string" },
                   "approvals_required": { "type": "integer", "minimum": 0 },
                   "user_usernames": { "type": "array", "items": { "type": "string" } },
-                  "protected_branch_names": { "type": "array", "items": { "type": "string" } }
+                  "protected_branch_names": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "protected_branch_ids": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+                  "default_branch_only": { "type": "boolean" },
+                  "applies_to_all_protected_branches": { "type": "boolean" }
                 }
               }
             }

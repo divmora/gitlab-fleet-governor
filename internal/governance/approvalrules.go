@@ -123,18 +123,64 @@ func (r *ApprovalRulesReconciler) Order() int {
 	return 30
 }
 
+// approvalRuleStep is one change to a project's approval rules.
+type approvalRuleStep struct {
+	rule     config.ApprovalRuleConfig
+	live     *gogitlab.ProjectApprovalRule // nil when the rule is created
+	userIDs  []int64
+	groupIDs []int64
+	scope    branchScope
+	prune    bool
+}
+
+// approvalPlan holds everything one project needs to match the policy. Plan
+// reports diffs, Apply also executes settingsChanged and steps.
+type approvalPlan struct {
+	settings        *config.ApprovalSettingsConfig
+	settingsChanged bool
+	steps           []approvalRuleStep
+	diffs           []Diff
+}
+
+// action is Update when anything changes and Audit when there are only findings.
+func (p *approvalPlan) action() ActionType {
+	if !p.settingsChanged && len(p.steps) == 0 {
+		return ActionAudit
+	}
+	return ActionUpdate
+}
+
 // Plan computes the diff between desired MR approval configuration/rules and GitLab state.
 func (r *ApprovalRulesReconciler) Plan(ctx context.Context, client gitlab.GitLabClient, project *gogitlab.Project, cfg *config.PolicyConfig) (*PlanResult, error) {
 	if cfg == nil || cfg.Policies.ApprovalRules == nil {
 		return NewNoopPlanResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
 	}
 
-	appConfig := cfg.Policies.ApprovalRules
-	var allDiffs []Diff
+	// protected_branches runs before this reconciler, so a branch it is about
+	// to protect counts as protected in a dry run.
+	planned := make(map[string]bool, len(cfg.Policies.ProtectedBranches))
+	for _, pb := range cfg.Policies.ProtectedBranches {
+		planned[pb.Name] = true
+	}
 
-	// 1. Reconcile Project General MR Approval Settings
-	effSettings := effectiveApprovalSettings(appConfig)
-	if effSettings != nil {
+	plan, err := r.buildPlan(ctx, client, project, cfg, planned)
+	if err != nil {
+		return nil, err
+	}
+	if len(plan.diffs) == 0 {
+		return NewNoopPlanResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
+	}
+	return NewPlanResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, plan.action(), plan.diffs), nil
+}
+
+// buildPlan compares the policy with the live project. planned names the
+// branches that will be protected before the rules are applied.
+func (r *ApprovalRulesReconciler) buildPlan(ctx context.Context, client gitlab.GitLabClient, project *gogitlab.Project, cfg *config.PolicyConfig, planned map[string]bool) (*approvalPlan, error) {
+	appConfig := cfg.Policies.ApprovalRules
+	plan := &approvalPlan{settings: effectiveApprovalSettings(appConfig)}
+
+	// 1. Project General MR Approval Settings
+	if plan.settings != nil {
 		liveApprovals, _, err := client.ApprovalRules().GetApprovalConfiguration(project.ID, gogitlab.WithContext(ctx))
 		if err != nil {
 			return nil, fmt.Errorf("failed to get project approval configuration for project %d: %w", project.ID, err)
@@ -143,13 +189,13 @@ func (r *ApprovalRulesReconciler) Plan(ctx context.Context, client gitlab.GitLab
 			liveApprovals = &gogitlab.ProjectApprovals{}
 		}
 
-		settingsDiff := r.diffApprovalSettings(effSettings, liveApprovals)
-		if settingsDiff.HasChanges() {
-			allDiffs = append(allDiffs, settingsDiff)
+		if d := r.diffApprovalSettings(plan.settings, liveApprovals); d.HasChanges() {
+			plan.settingsChanged = true
+			plan.diffs = append(plan.diffs, d)
 		}
 	}
 
-	// 2. Reconcile Named Approval Rules
+	// 2. Named Approval Rules
 	liveRules, _, err := client.ApprovalRules().GetProjectApprovalRules(project.ID, nil, gogitlab.WithContext(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list project approval rules for project %d: %w", project.ID, err)
@@ -162,44 +208,48 @@ func (r *ApprovalRulesReconciler) Plan(ctx context.Context, client gitlab.GitLab
 		}
 	}
 
+	branches, err := newBranchScopeResolver(ctx, client, project, cfg, planned)
+	if err != nil {
+		return nil, err
+	}
+
 	matchedLiveRuleIDs := make(map[int64]bool)
-
-	// Evaluate desired rules
 	for _, ruleCfg := range appConfig.Rules {
-		ruleNameKey := strings.ToLower(strings.TrimSpace(ruleCfg.Name))
-		existingRule, found := liveRulesMap[ruleNameKey]
+		live := liveRulesMap[strings.ToLower(strings.TrimSpace(ruleCfg.Name))]
+		if live != nil {
+			// Set before the scope is checked, so that prune never deletes a
+			// rule the policy declares.
+			matchedLiveRuleIDs[live.ID] = true
+		}
 
-		// Resolve approver user IDs
-		desiredUserIDs, err := r.resolveUserIDs(ctx, client, ruleCfg)
+		userIDs, err := r.resolveUserIDs(ctx, client, ruleCfg)
 		if err != nil {
 			return nil, fmt.Errorf("rule '%s' user resolution failed: %w", ruleCfg.Name, err)
 		}
-
-		// Resolve approver group IDs
-		desiredGroupIDs, err := r.resolveGroupIDs(ctx, client, ruleCfg)
+		groupIDs, err := r.resolveGroupIDs(ctx, client, ruleCfg)
 		if err != nil {
 			return nil, fmt.Errorf("rule '%s' group resolution failed: %w", ruleCfg.Name, err)
 		}
 
-		if !found {
-			// Rule needs to be created
-			builder := NewDiffBuilder()
-			builder.AddField("name", nil, ruleCfg.Name, ActionCreate)
-			builder.AddField("approvals_required", nil, ruleCfg.ApprovalsRequired, ActionCreate)
-			if len(desiredUserIDs) > 0 {
-				builder.AddField("user_ids", nil, desiredUserIDs, ActionCreate)
-			}
-			if len(desiredGroupIDs) > 0 {
-				builder.AddField("group_ids", nil, desiredGroupIDs, ActionCreate)
-			}
-			builder.SetDetails(fmt.Sprintf("Create approval rule '%s' requiring %d approvals", ruleCfg.Name, ruleCfg.ApprovalsRequired))
-			allDiffs = append(allDiffs, builder.Build(fmt.Sprintf("approval_rule:%s", ruleCfg.Name), ActionCreate))
+		scope := branches.resolve(ruleCfg)
+		if len(scope.unresolved) > 0 {
+			plan.diffs = append(plan.diffs, unresolvedScopeDiff(ruleCfg.Name, scope))
+		}
+		if scope.kind == scopeNone {
+			// GitLab treats a rule without branches as a rule for every
+			// branch, so leave the project as it is.
+			continue
+		}
+
+		var diff Diff
+		if live == nil {
+			diff = createRuleDiff(ruleCfg, userIDs, groupIDs, scope)
 		} else {
-			matchedLiveRuleIDs[existingRule.ID] = true
-			ruleDiff := r.diffSingleRule(ruleCfg, existingRule, desiredUserIDs, desiredGroupIDs)
-			if ruleDiff.HasChanges() {
-				allDiffs = append(allDiffs, ruleDiff)
-			}
+			diff = r.diffSingleRule(ruleCfg, live, userIDs, groupIDs, scope)
+		}
+		if diff.HasChanges() {
+			plan.diffs = append(plan.diffs, diff)
+			plan.steps = append(plan.steps, approvalRuleStep{rule: ruleCfg, live: live, userIDs: userIDs, groupIDs: groupIDs, scope: scope})
 		}
 	}
 
@@ -217,15 +267,12 @@ func (r *ApprovalRulesReconciler) Plan(ctx context.Context, client gitlab.GitLab
 			builder.AddField("name", lr.Name, nil, ActionDelete)
 			builder.AddField("id", lr.ID, nil, ActionDelete)
 			builder.SetDetails(fmt.Sprintf("Prune unmanaged approval rule '%s' (ID: %d)", lr.Name, lr.ID))
-			allDiffs = append(allDiffs, builder.Build(fmt.Sprintf("approval_rule:%s", lr.Name), ActionDelete))
+			plan.diffs = append(plan.diffs, builder.Build(fmt.Sprintf("approval_rule:%s", lr.Name), ActionDelete))
+			plan.steps = append(plan.steps, approvalRuleStep{live: lr, prune: true})
 		}
 	}
 
-	if len(allDiffs) == 0 {
-		return NewNoopPlanResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
-	}
-
-	return NewPlanResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, allDiffs), nil
+	return plan, nil
 }
 
 // Apply executes planned MR approval settings and named approval rules changes.
@@ -235,150 +282,106 @@ func (r *ApprovalRulesReconciler) Apply(ctx context.Context, client gitlab.GitLa
 		return NewNoopApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
 	}
 
-	plan, err := r.Plan(ctx, client, project, cfg)
+	plan, err := r.buildPlan(ctx, client, project, cfg, nil)
 	if err != nil {
 		return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionNoop, StatusFailed, nil, err, start), err
 	}
-
-	if !plan.HasChanges {
+	if len(plan.diffs) == 0 {
 		return NewNoopApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace), nil
 	}
 
-	appConfig := cfg.Policies.ApprovalRules
-
-	// 1. Apply Settings update if needed
-	effSettings := effectiveApprovalSettings(appConfig)
-	if effSettings != nil {
-		changeOpts := &gogitlab.ChangeApprovalConfigurationOptions{}
-		hasSettingChange := false
-
-		if effSettings.ApprovalsBeforeMerge != nil {
-			changeOpts.ApprovalsBeforeMerge = effSettings.ApprovalsBeforeMerge //nolint:staticcheck // SA1019: approvals_before_merge is a supported policy setting; GitLab still honors it.
-			hasSettingChange = true
-		}
-		if effSettings.ResetApprovalsOnPush != nil {
-			changeOpts.ResetApprovalsOnPush = effSettings.ResetApprovalsOnPush
-			hasSettingChange = true
-		}
-		if effSettings.AllowAuthorApproval != nil {
-			changeOpts.MergeRequestsAuthorApproval = effSettings.AllowAuthorApproval
-			hasSettingChange = true
-		}
-		if effSettings.AllowCommitterApproval != nil {
-			// Inverted boolean
-			disabled := !(*effSettings.AllowCommitterApproval)
-			changeOpts.MergeRequestsDisableCommittersApproval = &disabled
-			hasSettingChange = true
-		}
-		if effSettings.AllowOverridesToApproverListPerMergeRequest != nil {
-			// Inverted boolean
-			disabled := !(*effSettings.AllowOverridesToApproverListPerMergeRequest)
-			changeOpts.DisableOverridingApproversPerMergeRequest = &disabled
-			hasSettingChange = true
-		}
-		if effSettings.RetainApprovalsOnPush != nil {
-			// Inverted boolean
-			reset := !(*effSettings.RetainApprovalsOnPush)
-			changeOpts.ResetApprovalsOnPush = &reset
-			hasSettingChange = true
-		}
-		if effSettings.SelectiveCodeOwnerRemovals != nil {
-			changeOpts.SelectiveCodeOwnerRemovals = effSettings.SelectiveCodeOwnerRemovals
-			hasSettingChange = true
-		}
-		if effSettings.RequirePasswordToApprove != nil {
-			changeOpts.RequirePasswordToApprove = effSettings.RequirePasswordToApprove //nolint:staticcheck // SA1019: kept for compatibility with older GitLab versions.
-			hasSettingChange = true
-		}
-
-		if hasSettingChange {
-			_, _, err := client.ApprovalRules().ChangeApprovalConfiguration(project.ID, changeOpts, gogitlab.WithContext(ctx))
-			if err != nil {
-				applyErr := fmt.Errorf("failed to change approval configuration: %w", err)
-				return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusFailed, plan.Diffs, applyErr, start), applyErr
-			}
+	if plan.settingsChanged {
+		if _, _, err := client.ApprovalRules().ChangeApprovalConfiguration(project.ID, approvalSettingsOptions(plan.settings), gogitlab.WithContext(ctx)); err != nil {
+			applyErr := fmt.Errorf("failed to change approval configuration: %w", err)
+			return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusFailed, plan.diffs, applyErr, start), applyErr
 		}
 	}
 
-	// 2. Fetch current rules for mutating
-	liveRules, _, err := client.ApprovalRules().GetProjectApprovalRules(project.ID, nil, gogitlab.WithContext(ctx))
+	for _, step := range plan.steps {
+		if action, err := applyRuleStep(ctx, client, project.ID, step); err != nil {
+			return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, action, StatusFailed, plan.diffs, err, start), err
+		}
+	}
+
+	return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, plan.action(), StatusSuccess, plan.diffs, nil, start), nil
+}
+
+func applyRuleStep(ctx context.Context, client gitlab.GitLabClient, projectID int64, step approvalRuleStep) (ActionType, error) {
+	if step.prune {
+		if _, err := client.ApprovalRules().DeleteProjectApprovalRule(projectID, step.live.ID, gogitlab.WithContext(ctx)); err != nil {
+			return ActionDelete, fmt.Errorf("failed to delete unmanaged approval rule '%s' (ID %d): %w", step.live.Name, step.live.ID, err)
+		}
+		return ActionDelete, nil
+	}
+
+	branchIDs, allProtected := step.scope.options(step.live)
+	if step.live == nil {
+		opts := &gogitlab.CreateProjectLevelRuleOptions{
+			Name:                          new(step.rule.Name),
+			ApprovalsRequired:             new(step.rule.ApprovalsRequired),
+			UserIDs:                       &step.userIDs,
+			GroupIDs:                      &step.groupIDs,
+			ProtectedBranchIDs:            branchIDs,
+			AppliesToAllProtectedBranches: allProtected,
+		}
+		if step.rule.RuleType != "" {
+			opts.RuleType = new(step.rule.RuleType)
+		}
+		saved, _, err := client.ApprovalRules().CreateProjectApprovalRule(projectID, opts, gogitlab.WithContext(ctx))
+		if err != nil {
+			return ActionCreate, fmt.Errorf("failed to create approval rule '%s': %w", step.rule.Name, err)
+		}
+		return ActionCreate, step.scope.verify(saved)
+	}
+
+	saved, _, err := client.ApprovalRules().UpdateProjectApprovalRule(projectID, step.live.ID, &gogitlab.UpdateProjectLevelRuleOptions{
+		Name:                          new(step.rule.Name),
+		ApprovalsRequired:             new(step.rule.ApprovalsRequired),
+		UserIDs:                       &step.userIDs,
+		GroupIDs:                      &step.groupIDs,
+		ProtectedBranchIDs:            branchIDs,
+		AppliesToAllProtectedBranches: allProtected,
+	}, gogitlab.WithContext(ctx))
 	if err != nil {
-		applyErr := fmt.Errorf("failed to list project approval rules: %w", err)
-		return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusFailed, plan.Diffs, applyErr, start), applyErr
+		return ActionUpdate, fmt.Errorf("failed to update approval rule '%s' (ID %d): %w", step.rule.Name, step.live.ID, err)
 	}
+	return ActionUpdate, step.scope.verify(saved)
+}
 
-	liveRulesMap := make(map[string]*gogitlab.ProjectApprovalRule)
-	for _, lr := range liveRules {
-		if lr != nil {
-			liveRulesMap[strings.ToLower(strings.TrimSpace(lr.Name))] = lr
-		}
+func approvalSettingsOptions(effSettings *config.ApprovalSettingsConfig) *gogitlab.ChangeApprovalConfigurationOptions {
+	changeOpts := &gogitlab.ChangeApprovalConfigurationOptions{}
+
+	if effSettings.ApprovalsBeforeMerge != nil {
+		changeOpts.ApprovalsBeforeMerge = effSettings.ApprovalsBeforeMerge //nolint:staticcheck // SA1019: approvals_before_merge is a supported policy setting; GitLab still honors it.
 	}
-
-	matchedLiveRuleIDs := make(map[int64]bool)
-
-	// Apply declared rules
-	for _, ruleCfg := range appConfig.Rules {
-		ruleNameKey := strings.ToLower(strings.TrimSpace(ruleCfg.Name))
-		existingRule, found := liveRulesMap[ruleNameKey]
-
-		userIDs, _ := r.resolveUserIDs(ctx, client, ruleCfg)
-		groupIDs, _ := r.resolveGroupIDs(ctx, client, ruleCfg)
-
-		if !found {
-			createOpts := &gogitlab.CreateProjectLevelRuleOptions{
-				Name:              new(ruleCfg.Name),
-				ApprovalsRequired: new(ruleCfg.ApprovalsRequired),
-				UserIDs:           &userIDs,
-				GroupIDs:          &groupIDs,
-			}
-			if len(ruleCfg.ProtectedBranchIDs) > 0 {
-				createOpts.ProtectedBranchIDs = &ruleCfg.ProtectedBranchIDs
-			}
-			if ruleCfg.RuleType != "" {
-				createOpts.RuleType = new(ruleCfg.RuleType)
-			}
-			_, _, err := client.ApprovalRules().CreateProjectApprovalRule(project.ID, createOpts, gogitlab.WithContext(ctx))
-			if err != nil {
-				createErr := fmt.Errorf("failed to create approval rule '%s': %w", ruleCfg.Name, err)
-				return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionCreate, StatusFailed, plan.Diffs, createErr, start), createErr
-			}
-		} else {
-			matchedLiveRuleIDs[existingRule.ID] = true
-			updateOpts := &gogitlab.UpdateProjectLevelRuleOptions{
-				Name:              new(ruleCfg.Name),
-				ApprovalsRequired: new(ruleCfg.ApprovalsRequired),
-				UserIDs:           &userIDs,
-				GroupIDs:          &groupIDs,
-			}
-			if len(ruleCfg.ProtectedBranchIDs) > 0 {
-				updateOpts.ProtectedBranchIDs = &ruleCfg.ProtectedBranchIDs
-			}
-			_, _, err := client.ApprovalRules().UpdateProjectApprovalRule(project.ID, existingRule.ID, updateOpts, gogitlab.WithContext(ctx))
-			if err != nil {
-				updateErr := fmt.Errorf("failed to update approval rule '%s' (ID %d): %w", ruleCfg.Name, existingRule.ID, err)
-				return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusFailed, plan.Diffs, updateErr, start), updateErr
-			}
-		}
+	if effSettings.ResetApprovalsOnPush != nil {
+		changeOpts.ResetApprovalsOnPush = effSettings.ResetApprovalsOnPush
 	}
-
-	// Apply drift pruning
-	if appConfig.Prune != nil && *appConfig.Prune {
-		for _, lr := range liveRules {
-			if lr == nil || matchedLiveRuleIDs[lr.ID] {
-				continue
-			}
-			if lr.RuleType != "" && lr.RuleType != "regular" {
-				continue
-			}
-			_, err := client.ApprovalRules().DeleteProjectApprovalRule(project.ID, lr.ID, gogitlab.WithContext(ctx))
-			if err != nil {
-				deleteErr := fmt.Errorf("failed to delete unmanaged approval rule '%s' (ID %d): %w", lr.Name, lr.ID, err)
-				return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionDelete, StatusFailed, plan.Diffs, deleteErr, start), deleteErr
-			}
-		}
+	if effSettings.AllowAuthorApproval != nil {
+		changeOpts.MergeRequestsAuthorApproval = effSettings.AllowAuthorApproval
 	}
-
-	return NewApplyResult(r.Name(), ResourceTypeProject, project.ID, project.PathWithNamespace, ActionUpdate, StatusSuccess, plan.Diffs, nil, start), nil
+	if effSettings.AllowCommitterApproval != nil {
+		// Inverted boolean
+		disabled := !(*effSettings.AllowCommitterApproval)
+		changeOpts.MergeRequestsDisableCommittersApproval = &disabled
+	}
+	if effSettings.AllowOverridesToApproverListPerMergeRequest != nil {
+		// Inverted boolean
+		disabled := !(*effSettings.AllowOverridesToApproverListPerMergeRequest)
+		changeOpts.DisableOverridingApproversPerMergeRequest = &disabled
+	}
+	if effSettings.RetainApprovalsOnPush != nil {
+		// Inverted boolean
+		reset := !(*effSettings.RetainApprovalsOnPush)
+		changeOpts.ResetApprovalsOnPush = &reset
+	}
+	if effSettings.SelectiveCodeOwnerRemovals != nil {
+		changeOpts.SelectiveCodeOwnerRemovals = effSettings.SelectiveCodeOwnerRemovals
+	}
+	if effSettings.RequirePasswordToApprove != nil {
+		changeOpts.RequirePasswordToApprove = effSettings.RequirePasswordToApprove //nolint:staticcheck // SA1019: kept for compatibility with older GitLab versions.
+	}
+	return changeOpts
 }
 
 // PlanGroup is a no-op since GitLab approval rules are project-scoped.
@@ -504,7 +507,7 @@ func effectiveApprovalSettings(appConfig *config.ApprovalRulesConfig) *config.Ap
 	return res
 }
 
-func (r *ApprovalRulesReconciler) diffSingleRule(desired config.ApprovalRuleConfig, live *gogitlab.ProjectApprovalRule, desiredUserIDs, desiredGroupIDs []int64) Diff {
+func (r *ApprovalRulesReconciler) diffSingleRule(desired config.ApprovalRuleConfig, live *gogitlab.ProjectApprovalRule, desiredUserIDs, desiredGroupIDs []int64, scope branchScope) Diff {
 	builder := NewDiffBuilder()
 
 	if live.ApprovalsRequired != desired.ApprovalsRequired {
@@ -535,7 +538,26 @@ func (r *ApprovalRulesReconciler) diffSingleRule(desired config.ApprovalRuleConf
 		builder.AddField("group_ids", liveGroupIDs, desiredGroupIDs, ActionUpdate)
 	}
 
+	if liveScope := liveBranchScope(live); !scope.equal(liveScope) {
+		builder.AddField("protected_branches", liveScope.String(), scope.String(), ActionUpdate)
+	}
+
 	return builder.Build(fmt.Sprintf("approval_rule:%s", desired.Name), ActionUpdate)
+}
+
+func createRuleDiff(rule config.ApprovalRuleConfig, userIDs, groupIDs []int64, scope branchScope) Diff {
+	builder := NewDiffBuilder()
+	builder.AddField("name", nil, rule.Name, ActionCreate)
+	builder.AddField("approvals_required", nil, rule.ApprovalsRequired, ActionCreate)
+	if len(userIDs) > 0 {
+		builder.AddField("user_ids", nil, userIDs, ActionCreate)
+	}
+	if len(groupIDs) > 0 {
+		builder.AddField("group_ids", nil, groupIDs, ActionCreate)
+	}
+	builder.AddField("protected_branches", nil, scope.String(), ActionCreate)
+	builder.SetDetails(fmt.Sprintf("Create approval rule '%s' requiring %d approvals", rule.Name, rule.ApprovalsRequired))
+	return builder.Build(fmt.Sprintf("approval_rule:%s", rule.Name), ActionCreate)
 }
 
 func slicesEqual(a, b []int64) bool {

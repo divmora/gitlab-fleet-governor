@@ -540,8 +540,31 @@ policies:
         group_paths: ["security/appsec-reviewers"]
         protected_branch_names: ["main", "release/*"]
         rule_type: "regular"
+      - name: "Review Bot"
+        approvals_required: 1
+        user_usernames: ["review-bot"]
+        default_branch_only: true # main in one project, master in another
     prune: true # Deletes unmanaged named approval rules
 ```
+
+#### Limiting a rule to branches
+
+| Field | The rule applies to merge requests that target |
+|---|---|
+| none of these | every branch |
+| `protected_branch_names` | the named protected branches |
+| `protected_branch_ids` | the protected branches with these IDs. IDs differ in every project, so use names in a fleet policy |
+| `default_branch_only: true` | the project's default branch, or `project_settings.default_branch` if the policy sets it |
+| `applies_to_all_protected_branches: true` | every protected branch, including ones protected later |
+
+`protected_branch_names` and `protected_branch_ids` can be combined. The other fields can't be combined with them or with each other.
+
+- **Names match exactly.** `release/*` matches a protected branch entry called `release/*`, not one called `release/1.0`. A default branch that is protected only by a wildcard entry such as `*` doesn't match either, because using that entry would make the rule wider than you asked for. Add the branch to `protected_branches` to fix this. Branches that the same policy protects count as protected in a dry run.
+- **A branch that isn't protected never widens the rule.** The run reports it with an `AUDIT` entry. If some of the names match, the rule covers those. If none match, the rule is skipped for that project: it isn't created, and an existing rule with that name isn't changed or pruned.
+- **The policy is the source of truth.** If a rule has none of these fields, a run clears any branches set on that rule in GitLab, and it then applies to every branch.
+
+> [!IMPORTANT]
+> Earlier versions accepted `protected_branch_names` but ignored it, so those rules apply to every branch. The first run after upgrading narrows them. It also clears branches that were set by hand in GitLab on rules whose policy names none. Check a dry run first.
 
 ### 5. `project_settings` & `pipeline_retention`
 

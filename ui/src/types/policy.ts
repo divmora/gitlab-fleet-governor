@@ -187,6 +187,9 @@ export interface ApprovalRuleItem {
   approvals_required: number;
   user_usernames?: string[];
   protected_branch_names?: string[];
+  protected_branch_ids?: number[];
+  default_branch_only?: boolean;
+  applies_to_all_protected_branches?: boolean;
 }
 
 export interface ApprovalSettingsConfig {

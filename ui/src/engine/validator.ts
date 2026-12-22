@@ -343,6 +343,18 @@ export function validatePolicyContent(raw: string, format: 'yaml' | 'json'): Val
         if (ar.approvals_required !== undefined && ar.approvals_required < 0) {
           errors.push({ path: `policies.approval_rules.rules[${idx}].approvals_required`, message: 'approvals_required must be >= 0.', severity: 'error' });
         }
+        const names = Array.isArray(ar.protected_branch_names) ? ar.protected_branch_names : [];
+        const ids = Array.isArray(ar.protected_branch_ids) ? ar.protected_branch_ids : [];
+        if (names.some((n: any) => !String(n ?? '').trim())) {
+          errors.push({ path: `policies.approval_rules.rules[${idx}].protected_branch_names`, message: 'Protected branch name cannot be empty.', severity: 'error' });
+        }
+        if (ids.some((id: any) => !(Number(id) > 0))) {
+          errors.push({ path: `policies.approval_rules.rules[${idx}].protected_branch_ids`, message: 'Protected branch ID must be positive.', severity: 'error' });
+        }
+        const scopes = [names.length > 0 || ids.length > 0, ar.default_branch_only === true, ar.applies_to_all_protected_branches === true];
+        if (scopes.filter(Boolean).length > 1) {
+          errors.push({ path: `policies.approval_rules.rules[${idx}]`, message: 'Use only one of protected_branch_names/protected_branch_ids, default_branch_only and applies_to_all_protected_branches.', severity: 'error' });
+        }
       });
     }
 

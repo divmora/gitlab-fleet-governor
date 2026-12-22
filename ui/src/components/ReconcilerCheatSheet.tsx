@@ -76,13 +76,15 @@ export const ReconcilerCheatSheet: React.FC = () => {
     {
       name: 'approval_rules',
       scope: 'Project',
-      desc: 'Merge request approval rules, named reviewer lists, author/committer approval overrides.',
+      desc: 'Merge request approval rules, named reviewer lists, target branch scope, author/committer approval overrides.',
       yamlSnippet: `approval_rules:
   settings:
     allow_author_approval: false
   rules:
     - name: "Security"
-      approvals_required: 1`,
+      approvals_required: 1
+      user_usernames: ["sec-lead"]
+      default_branch_only: true`,
     },
     {
       name: 'project_settings',

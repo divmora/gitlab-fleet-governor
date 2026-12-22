@@ -532,7 +532,14 @@ func inspectApprovalRules(ctx context.Context, client glclient.GitLabClient, pro
 			}
 		}
 
-		for _, pb := range r.ProtectedBranches {
+		// GitLab lists every protected branch on such a rule, so naming them
+		// would freeze the list.
+		scopedBranches := r.ProtectedBranches
+		if r.AppliesToAllProtectedBranches {
+			ruleCfg.AppliesToAllProtectedBranches = ptrBool(true)
+			scopedBranches = nil
+		}
+		for _, pb := range scopedBranches {
 			if pb.Name != "" {
 				ruleCfg.ProtectedBranchNames = append(ruleCfg.ProtectedBranchNames, pb.Name)
 			} else if pb.ID > 0 {

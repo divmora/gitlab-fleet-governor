@@ -795,6 +795,44 @@ func validateProtectedEnvironment(e *ProtectedEnvironmentRuleConfig, prefix stri
 	}
 }
 
+// validateApprovalRuleBranches checks the fields that limit a rule to branches.
+func validateApprovalRuleBranches(rule ApprovalRuleConfig, prefix string, errs *ValidationErrors) {
+	for i, name := range rule.ProtectedBranchNames {
+		if strings.TrimSpace(name) == "" {
+			*errs = append(*errs, ValidationError{
+				Field:   fmt.Sprintf("%s.protected_branch_names[%d]", prefix, i),
+				Message: "protected branch name cannot be empty",
+			})
+		}
+	}
+	for i, id := range rule.ProtectedBranchIDs {
+		if id <= 0 {
+			*errs = append(*errs, ValidationError{
+				Field:   fmt.Sprintf("%s.protected_branch_ids[%d]", prefix, i),
+				Message: fmt.Sprintf("protected branch ID must be positive (got %d)", id),
+				Value:   id,
+			})
+		}
+	}
+
+	var set []string
+	if len(rule.ProtectedBranchNames) > 0 || len(rule.ProtectedBranchIDs) > 0 {
+		set = append(set, "protected_branch_names/protected_branch_ids")
+	}
+	if rule.DefaultBranchOnly != nil && *rule.DefaultBranchOnly {
+		set = append(set, "default_branch_only")
+	}
+	if rule.AppliesToAllProtectedBranches != nil && *rule.AppliesToAllProtectedBranches {
+		set = append(set, "applies_to_all_protected_branches")
+	}
+	if len(set) > 1 {
+		*errs = append(*errs, ValidationError{
+			Field:   prefix,
+			Message: fmt.Sprintf("approval rule '%s' can use only one of %s", rule.Name, strings.Join(set, ", ")),
+		})
+	}
+}
+
 func validateApprovalRules(a *ApprovalRulesConfig, prefix string, errs *ValidationErrors) {
 	for i, rule := range a.Rules {
 		rulePrefix := fmt.Sprintf("%s.rules[%d]", prefix, i)
@@ -822,6 +860,7 @@ func validateApprovalRules(a *ApprovalRulesConfig, prefix string, errs *Validati
 				})
 			}
 		}
+		validateApprovalRuleBranches(rule, rulePrefix, errs)
 		if rule.RuleType != "any_approver" {
 			hasApprovers := len(rule.UserUsernames) > 0 || len(rule.UserIDs) > 0 || len(rule.GroupPaths) > 0 || len(rule.GroupIDs) > 0
 			if !hasApprovers {
