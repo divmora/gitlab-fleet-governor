@@ -7,6 +7,13 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.31.2](https://github.com/divmora/gitlab-fleet-governor/compare/v0.31.1...v0.31.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **docker:** install OS security fixes in both images ([#212](https://github.com/divmora/gitlab-fleet-governor/issues/212)) ([10b7849](https://github.com/divmora/gitlab-fleet-governor/commit/10b784914cb698c8040b6f1038a324f44fedb99f))
+
 ## [0.31.1](https://github.com/divmora/gitlab-fleet-governor/compare/v0.31.0...v0.31.1) (2026-12-22)
 
 
