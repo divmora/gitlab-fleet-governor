@@ -836,11 +836,20 @@ type ApprovalRuleConfig struct {
 	// GroupIDs specifies explicit approver group IDs.
 	GroupIDs []int64 `yaml:"group_ids,omitempty" json:"group_ids,omitempty"`
 
-	// ProtectedBranchNames specifies target branch names/wildcards for this rule.
+	// ProtectedBranchNames limits the rule to these protected branches. Each name
+	// must equal the name of a protected branch entry in the project, so
+	// "release/*" matches the entry "release/*" only.
 	ProtectedBranchNames []string `yaml:"protected_branch_names,omitempty" json:"protected_branch_names,omitempty"`
 
 	// ProtectedBranchIDs specifies explicit target protected branch IDs.
 	ProtectedBranchIDs []int64 `yaml:"protected_branch_ids,omitempty" json:"protected_branch_ids,omitempty"`
+
+	// DefaultBranchOnly limits the rule to each project's default branch, which
+	// must be a protected branch.
+	DefaultBranchOnly *bool `yaml:"default_branch_only,omitempty" json:"default_branch_only,omitempty"`
+
+	// AppliesToAllProtectedBranches applies the rule to every protected branch.
+	AppliesToAllProtectedBranches *bool `yaml:"applies_to_all_protected_branches,omitempty" json:"applies_to_all_protected_branches,omitempty"`
 
 	// RuleType specifies the rule type: "regular" (default), "code_owner", "any_approver", "report_approver".
 	RuleType string `yaml:"rule_type,omitempty" json:"rule_type,omitempty"`

@@ -717,3 +717,36 @@ func TestExportFleetPolicy_GroupLabels(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(yamlBytes), "labels:")
 }
+
+func TestExportFleetPolicy_ApprovalRuleBranches(t *testing.T) {
+	server, proj := setupMockServerWithFullProject(t)
+	defer server.Close()
+	st := server.State()
+	pb, ok := st.ProtectBranch(proj.ID, &gitlab.ProtectedBranch{Name: "release/*"})
+	require.True(t, ok)
+	users := []*gitlab.BasicUser{{ID: 1, Username: "secops-admin"}}
+	st.AddApprovalRule(proj.ID, &gitlab.ProjectApprovalRule{Name: "Release", ApprovalsRequired: 1, RuleType: "regular", Users: users, ProtectedBranches: []*gitlab.ProtectedBranch{pb}})
+	// GitLab lists every protected branch on a rule for all of them.
+	st.AddApprovalRule(proj.ID, &gitlab.ProjectApprovalRule{Name: "Protected", ApprovalsRequired: 1, RuleType: "regular", Users: users, ProtectedBranches: []*gitlab.ProtectedBranch{pb}, AppliesToAllProtectedBranches: true})
+
+	client, err := server.GovernorClient()
+	require.NoError(t, err)
+	out, err := export.ExportFleetPolicy(context.Background(), export.ExportOptions{
+		Client: client,
+		Config: &config.PolicyConfig{Version: "v1", Targets: config.TargetSelectors{ProjectSelector: &config.ProjectSelector{IDRange: &config.IDRange{Min: proj.ID, Max: proj.ID}}}},
+	})
+	require.NoError(t, err)
+
+	parsed, err := config.LoadFromBytes(context.Background(), out)
+	require.NoError(t, err)
+	require.NotNil(t, parsed.Policies.ApprovalRules)
+	rules := map[string]config.ApprovalRuleConfig{}
+	for _, r := range parsed.Policies.ApprovalRules.Rules {
+		rules[r.Name] = r
+	}
+	assert.Equal(t, []string{"release/*"}, rules["Release"].ProtectedBranchNames)
+	assert.Nil(t, rules["Release"].AppliesToAllProtectedBranches)
+	assert.Empty(t, rules["Protected"].ProtectedBranchNames)
+	require.NotNil(t, rules["Protected"].AppliesToAllProtectedBranches)
+	assert.True(t, *rules["Protected"].AppliesToAllProtectedBranches)
+}

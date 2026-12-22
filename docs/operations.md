@@ -17,7 +17,7 @@ Operations execute sequentially per targeted project/group in the following dete
 | 22 | `protected_tags` | Project | `GET/POST/DELETE /projects/:id/protected_tags/:name` |
 | 24 | `branch_merges` | Project | `POST/GET/PUT /projects/:id/merge_requests`, `PUT /projects/:id/merge_requests/:mr_iid/merge` |
 | 25 | `protected_environments` | Project | `GET/POST/PUT/DELETE /projects/:id/protected_environments/:name` |
-| 30 | `approval_rules` | Project | `GET/PUT /projects/:id/approvals`, `GET/POST/PUT/DELETE /projects/:id/approval_rules` |
+| 30 | `approval_rules` | Project | `GET/PUT /projects/:id/approvals`, `GET/POST/PUT/DELETE /projects/:id/approval_rules`, `GET /projects/:id/protected_branches` |
 | 40 | `project_settings` | Project | `GET/PUT /projects/:id` |
 | 45 | `target_branch_rules` | Project | `POST /api/graphql` (`projectTargetBranchRuleCreate`, `projectTargetBranchRuleDestroy`) |
 | 50 | `pipeline_retention` | Project | `GET/PUT /projects/:id` (`ci_delete_pipelines_in_seconds`) |
@@ -72,6 +72,9 @@ Operations execute sequentially per targeted project/group in the following dete
 ### 6. MR Approval Rules Reconciler (`approval_rules`)
 - **General Settings**: Reconciles author approval bans, committer approval bans, approver list overrides, and approval retention on new commits.
 - **Named Rule Resolution**: Automatically resolves approver usernames (`@alice`, `@bob`) to numeric GitLab user IDs and group paths (`security/appsec`) to group IDs with an in-memory cache to prevent redundant API queries.
+- **Target Branches**: Resolves `protected_branch_names`, `protected_branch_ids` and `default_branch_only` to the project's protected branches, and compares them by name with the live rule. It runs after `protected_branches`, so it restores the scope of a rule when that reconciler protects a branch again with a new ID.
+- **Unresolved Branches**: GitLab applies a rule without branches to every branch. If a named branch has no protected branch entry, it is reported as `AUDIT` and left out. If none of the rule's branches resolve, the rule is skipped and the live rule stays as it is. `policy_drift` reports these as "Review by hand".
+- **Minimal Writes**: Only the settings and rules that differ from the policy are sent.
 - **Pruning**: When `prune: true` is configured, removes unmanaged legacy approval rules while preserving protected rules.
 
 ### 7. Project Settings Reconciler (`project_settings`)

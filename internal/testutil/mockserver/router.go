@@ -718,12 +718,17 @@ func (rt *Router) handleProjectApprovalRules(w http.ResponseWriter, r *http.Requ
 				RuleType          string  `json:"rule_type"`
 				UserIDs           []int64 `json:"user_ids"`
 				GroupIDs          []int64 `json:"group_ids"`
+				BranchIDs         []int64 `json:"protected_branch_ids"`
+				AllProtected      bool    `json:"applies_to_all_protected_branches"`
 			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
 				return
 			}
 			rule := gitlab.ProjectApprovalRule{
+				ProtectedBranches:             rt.state.protectedBranchesByID(idOrPath, body.BranchIDs),
+				AppliesToAllProtectedBranches: body.AllProtected,
+
 				Name:              body.Name,
 				ApprovalsRequired: body.ApprovalsRequired,
 				RuleType:          body.RuleType,
@@ -800,6 +805,18 @@ func (rt *Router) handleProjectApprovalRules(w http.ResponseWriter, r *http.Requ
 			}
 		}
 
+		var updatedBranches []*gitlab.ProtectedBranch
+		rawBranchIDs, hasBranches := body["protected_branch_ids"].([]any)
+		if hasBranches {
+			ids := make([]int64, 0, len(rawBranchIDs))
+			for _, raw := range rawBranchIDs {
+				if id, ok := raw.(float64); ok {
+					ids = append(ids, int64(id))
+				}
+			}
+			updatedBranches = rt.state.protectedBranchesByID(idOrPath, ids)
+		}
+
 		rule, ok := rt.state.UpdateApprovalRule(idOrPath, ruleID, func(r *gitlab.ProjectApprovalRule) {
 			if v, ok := body["name"].(string); ok {
 				r.Name = v
@@ -812,6 +829,12 @@ func (rt *Router) handleProjectApprovalRules(w http.ResponseWriter, r *http.Requ
 			}
 			if hasGroups {
 				r.Groups = updatedGroups
+			}
+			if hasBranches {
+				r.ProtectedBranches = updatedBranches
+			}
+			if v, ok := body["applies_to_all_protected_branches"].(bool); ok {
+				r.AppliesToAllProtectedBranches = v
 			}
 		})
 		if !ok {

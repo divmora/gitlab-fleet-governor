@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,8 +53,9 @@ type State struct {
 	groupPushRules   map[int64]*gitlab.GroupPushRules
 
 	// Protected Branches: projectID -> branchName -> *gitlab.ProtectedBranch
-	protectedBranches map[int64]map[string]*gitlab.ProtectedBranch
-	protectedTags     map[int64]map[string]*gitlab.ProtectedTag
+	protectedBranches     map[int64]map[string]*gitlab.ProtectedBranch
+	nextProtectedBranchID int64
+	protectedTags         map[int64]map[string]*gitlab.ProtectedTag
 
 	// Protected Environments: projectID -> envName -> *gitlab.ProtectedEnvironment
 	protectedEnvironments map[int64]map[string]*gitlab.ProtectedEnvironment
@@ -153,6 +155,7 @@ func (s *State) Reset() {
 	s.projectPushRules = make(map[int64]*gitlab.ProjectPushRules)
 	s.groupPushRules = make(map[int64]*gitlab.GroupPushRules)
 
+	s.nextProtectedBranchID = 0
 	s.protectedBranches = make(map[int64]map[string]*gitlab.ProtectedBranch)
 	s.protectedTags = make(map[int64]map[string]*gitlab.ProtectedTag)
 	s.protectedEnvironments = make(map[int64]map[string]*gitlab.ProtectedEnvironment)
@@ -283,6 +286,9 @@ func cloneProjectApprovalRule(ar *gitlab.ProjectApprovalRule) *gitlab.ProjectApp
 	}
 	if ar.Groups != nil {
 		cp.Groups = append([]*gitlab.Group(nil), ar.Groups...)
+	}
+	if ar.ProtectedBranches != nil {
+		cp.ProtectedBranches = append([]*gitlab.ProtectedBranch(nil), ar.ProtectedBranches...)
 	}
 	return &cp
 }
@@ -832,8 +838,26 @@ func (s *State) ProtectBranch(idOrPath any, b *gitlab.ProtectedBranch) (*gitlab.
 	if s.protectedBranches[id] == nil {
 		s.protectedBranches[id] = make(map[string]*gitlab.ProtectedBranch)
 	}
+	if b.ID == 0 {
+		s.nextProtectedBranchID++
+		b.ID = s.nextProtectedBranchID
+	} else if b.ID > s.nextProtectedBranchID {
+		s.nextProtectedBranchID = b.ID
+	}
 	s.protectedBranches[id][b.Name] = b
 	return cloneProtectedBranch(b), true
+}
+
+// protectedBranchesByID returns the project's protected branches with the
+// given IDs. Like GitLab, it ignores IDs that aren't in the project.
+func (s *State) protectedBranchesByID(idOrPath any, ids []int64) []*gitlab.ProtectedBranch {
+	var res []*gitlab.ProtectedBranch
+	for _, b := range s.ListProtectedBranches(idOrPath) {
+		if slices.Contains(ids, b.ID) {
+			res = append(res, b)
+		}
+	}
+	return res
 }
 
 func (s *State) UnprotectBranch(idOrPath any, branch string) bool {
@@ -844,9 +868,15 @@ func (s *State) UnprotectBranch(idOrPath any, branch string) bool {
 	if !ok || s.protectedBranches[id] == nil {
 		return false
 	}
-	_, found := s.protectedBranches[id][branch]
+	pb, found := s.protectedBranches[id][branch]
 	if found {
 		delete(s.protectedBranches[id], branch)
+		// GitLab drops the branch from the approval rules that name it.
+		for _, rule := range s.projectApprovalRules[id] {
+			rule.ProtectedBranches = slices.DeleteFunc(slices.Clone(rule.ProtectedBranches), func(b *gitlab.ProtectedBranch) bool {
+				return b.ID == pb.ID
+			})
+		}
 	}
 	return found
 }
