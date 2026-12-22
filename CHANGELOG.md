@@ -7,6 +7,13 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.31.1](https://github.com/divmora/gitlab-fleet-governor/compare/v0.31.0...v0.31.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **governance:** apply approval rule branches and add default-branch targeting ([#210](https://github.com/divmora/gitlab-fleet-governor/issues/210)) ([439e077](https://github.com/divmora/gitlab-fleet-governor/commit/439e0775736d7ba4bdd85dd4f1ed98350c4073ce)), refs [#209](https://github.com/divmora/gitlab-fleet-governor/issues/209)
+
 ## [0.31.0](https://github.com/divmora/gitlab-fleet-governor/compare/v0.30.0...v0.31.0) (2026-12-21)
 
 
