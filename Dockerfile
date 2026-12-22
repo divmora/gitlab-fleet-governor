@@ -68,11 +68,13 @@ RUN if [ "${RELEASE_SIG}" != "none" ] && [ -n "${RELEASE_SIG}" ]; then \
 # ==============================================================================
 FROM alpine:3.25 AS final
 
-# Install runtime dependencies (certificates, timezone data)
-RUN apk update && apk add --no-cache \
+# Install runtime dependencies (certificates, timezone data) and the Alpine
+# security fixes published after the base image was built. VERSION changes on
+# every build, so this layer never comes from the cache.
+ARG VERSION=dev
+RUN apk upgrade --no-cache && apk add --no-cache \
     ca-certificates \
-    tzdata \
-    && rm -rf /var/cache/apk/*
+    tzdata
 
 # Copy user/group definitions
 COPY --from=builder /etc/passwd /etc/passwd
