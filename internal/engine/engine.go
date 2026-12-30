@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -202,6 +203,20 @@ func (er *ExecutionResult) UnchangedTargets() []*TargetResult {
 		}
 	}
 	return targets
+}
+
+// ErrorCount returns the number of failed targets plus the errors that no
+// target reports. A target's own error is in both Errors and its result, and
+// is counted once.
+func (er *ExecutionResult) ErrorCount() int {
+	failed := er.FailedTargets()
+	n := len(failed)
+	for _, err := range er.Errors {
+		if !slices.ContainsFunc(failed, func(tr *TargetResult) bool { return tr.Error != nil && errors.Is(err, tr.Error) }) {
+			n++
+		}
+	}
+	return n
 }
 
 // FailedTargets returns all targets that encountered errors.
@@ -547,6 +562,7 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 		}
 		for _, r := range res {
 			if r != nil {
+				logFailedTarget(r)
 				groupResults = append(groupResults, r)
 				metrics.RecordTargetResult(r)
 			}
@@ -566,6 +582,7 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 		}
 		for _, r := range res {
 			if r != nil {
+				logFailedTarget(r)
 				projectResults = append(projectResults, r)
 				metrics.RecordTargetResult(r)
 
@@ -573,17 +590,19 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 					opNames := make([]string, 0)
 					action := governance.ActionUpdate
 					for _, op := range r.Operations {
-						if op.HasChanges {
+						if op.HasChanges && op.Success {
 							opNames = append(opNames, op.OperationName)
 							action = op.Action
 						}
 					}
-					projectChanges = append(projectChanges, ProjectChange{
-						ProjectID:   r.TargetID,
-						ProjectPath: r.TargetPath,
-						Action:      action,
-						Operations:  opNames,
-					})
+					if len(opNames) > 0 {
+						projectChanges = append(projectChanges, ProjectChange{
+							ProjectID:   r.TargetID,
+							ProjectPath: r.TargetPath,
+							Action:      action,
+							Operations:  opNames,
+						})
+					}
 				}
 			}
 		}
@@ -624,6 +643,13 @@ func (e *GovernanceEngine) runWithOptions(ctx context.Context, cfg *config.Polic
 		CompletedAt:    completedAt,
 		Duration:       duration,
 	}, nil
+}
+
+// logFailedTarget logs why a project or group failed.
+func logFailedTarget(tr *TargetResult) {
+	if tr.Error != nil {
+		slog.Error("Reconciliation failed", string(tr.ResourceType), tr.TargetPath, "id", tr.TargetID, "error", tr.Error)
+	}
 }
 
 // executeProject executes governance reconciliation for a single project target.

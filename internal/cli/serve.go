@@ -238,7 +238,7 @@ func runScoped(ctx context.Context, cfg *config.PolicyConfig, scope *config.Targ
 		return fmt.Errorf("governance execution failed: %w", execErr)
 	}
 	if result != nil && result.HasErrors() {
-		return fmt.Errorf("governance execution completed with %d error(s)", len(result.Errors)+result.Metrics.TotalFailed)
+		return fmt.Errorf("governance execution completed with %d error(s)", result.ErrorCount())
 	}
 	return nil
 }

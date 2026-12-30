@@ -10,6 +10,7 @@ import (
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
 	"github.com/divmora/gitlab-fleet-governor/internal/governance"
+	"github.com/divmora/gitlab-fleet-governor/internal/testutil/mockserver"
 )
 
 func labelNames(labels []gogitlab.Label) map[string]gogitlab.Label {
@@ -250,6 +251,57 @@ func TestLabels_ProjectPrune(t *testing.T) {
 	assert.NotContains(t, live, "bug::perf")
 	assert.Contains(t, live, "bug::slow")
 	assert.Contains(t, live, "bug::a,b", "a label whose usage can't be counted is never deleted")
+}
+
+// Merge requests turned off answer 403. The project is still checked, and
+// its labels are never deleted, because hidden items may still have them.
+func TestLabels_ProjectWithDisabledFeatures(t *testing.T) {
+	const mrPath = "/api/v4/projects/101/merge_requests"
+	forbidden := func(path string) mockserver.FaultRule {
+		return mockserver.FaultRule{Method: "GET", PathPrefix: path, StatusCode: 403, FailCount: 1000, Message: "403 Forbidden"}
+	}
+	for _, tc := range []struct {
+		name  string
+		setup func(srv *mockserver.MockGitLabServer, p *gogitlab.Project)
+		usage string
+	}{
+		{"merge requests disabled", func(srv *mockserver.MockGitLabServer, p *gogitlab.Project) {
+			p.MergeRequestsAccessLevel = gogitlab.DisabledAccessControl
+			srv.Faults().AddRule(forbidden(mrPath))
+		}, "0 issues, merge requests unknown (disabled in this project)"},
+		{"merge requests forbidden", func(srv *mockserver.MockGitLabServer, _ *gogitlab.Project) {
+			srv.Faults().AddRule(forbidden(mrPath))
+		}, "0 issues, merge requests unknown (GitLab answered 403 Forbidden)"},
+		{"issues disabled", func(_ *mockserver.MockGitLabServer, p *gogitlab.Project) {
+			p.IssuesAccessLevel = gogitlab.DisabledAccessControl
+		}, "issues unknown (disabled in this project), 0 merge requests"},
+		{"both disabled", func(_ *mockserver.MockGitLabServer, p *gogitlab.Project) {
+			p.IssuesAccessLevel = gogitlab.DisabledAccessControl
+			p.MergeRequestsAccessLevel = gogitlab.DisabledAccessControl
+		}, "usage unknown (disabled in this project)"},
+	} {
+		for _, mode := range []string{"report", "prune"} {
+			t.Run(tc.name+"/"+mode, func(t *testing.T) {
+				ctx := context.Background()
+				srv, client, seeded := seededSecurityServer(t)
+				proj := *seeded
+				tc.setup(srv, &proj)
+				srv.State().AddLabel("project", proj.ID, gogitlab.Label{Name: "bug::perf", Color: "#999999"})
+				cfg := labelsPolicy(config.LabelGroupPolicy{Match: []string{"platform"}, ManagedScopes: []string{"bug"}, ProjectLabels: mode})
+
+				res, err := governance.NewLabelsReconciler().Apply(ctx, client, &proj, cfg)
+				require.NoError(t, err)
+				assert.True(t, res.Success)
+				require.Len(t, res.Diffs, 1)
+				assert.Equal(t, governance.ActionAudit, res.Diffs[0].Action)
+				assert.Equal(t, tc.usage, res.Diffs[0].Fields[0].OldValue)
+				if mode == "prune" {
+					assert.Contains(t, res.Diffs[0].Details, "not deleted because its usage is unknown")
+				}
+				assert.Len(t, srv.State().Labels("project", proj.ID), 1)
+			})
+		}
+	}
 }
 
 func TestLabels_NotConfiguredOrNotMatched(t *testing.T) {
