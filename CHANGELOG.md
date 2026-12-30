@@ -7,6 +7,14 @@
   go install github.com/divmora/license-go/cmd/license-cli@v1.0.0
   ```
 
+## [0.31.3](https://github.com/divmora/gitlab-fleet-governor/compare/v0.31.2...v0.31.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **governance:** ignore group labels in the project label check ([#221](https://github.com/divmora/gitlab-fleet-governor/issues/221)) ([c93bd06](https://github.com/divmora/gitlab-fleet-governor/commit/c93bd066eba0e9377b9c47efc0e68be800f4150f)), refs [#220](https://github.com/divmora/gitlab-fleet-governor/issues/220)
+* keep running when a project has merge requests off, and report failed targets ([#223](https://github.com/divmora/gitlab-fleet-governor/issues/223)) ([f4ae13f](https://github.com/divmora/gitlab-fleet-governor/commit/f4ae13f4ccbf68bbab602c12efbb3b6495dc439e)), refs [#219](https://github.com/divmora/gitlab-fleet-governor/issues/219)
+
 ## [0.31.2](https://github.com/divmora/gitlab-fleet-governor/compare/v0.31.1...v0.31.2) (2026-12-22)
 
 
