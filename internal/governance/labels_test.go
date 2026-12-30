@@ -160,6 +160,42 @@ func TestLabels_ProjectReport(t *testing.T) {
 	assert.Len(t, st.Labels("project", proj.ID), 3, "report mode changes nothing")
 }
 
+// GitLab lists the labels of the project's own group as well, marked with
+// is_project_label: false, even with include_ancestor_groups=false.
+func TestLabels_ProjectIgnoresGroupLabels(t *testing.T) {
+	ctx := context.Background()
+	rec := governance.NewLabelsReconciler()
+	for _, mode := range []string{"report", "promote", "prune"} {
+		t.Run(mode, func(t *testing.T) {
+			srv, client, proj := seededSecurityServer(t)
+			st := srv.State()
+			st.AddLabel("group", 10, gogitlab.Label{Name: "type::bug", Color: "#CC0000"})
+			st.AddLabel("group", 10, gogitlab.Label{Name: "bug::perf", Color: "#999999"})
+			cfg := labelsPolicy(config.LabelGroupPolicy{Match: []string{"platform"}, Ensure: standardLabels(), ManagedScopes: []string{"bug"}, ProjectLabels: mode})
+
+			listed, _, err := client.Labels().ListLabels(proj.ID, &gogitlab.ListLabelsOptions{IncludeAncestorGroups: new(false)})
+			require.NoError(t, err)
+			require.Len(t, listed, 2, "the group's labels are in the project's list")
+
+			plan, err := rec.Plan(ctx, client, proj, cfg)
+			require.NoError(t, err)
+			assert.Equal(t, governance.ActionNoop, plan.Action)
+			assert.Empty(t, plan.Diffs)
+			res, err := rec.Apply(ctx, client, proj, cfg)
+			require.NoError(t, err)
+			assert.Equal(t, governance.ActionNoop, res.Action)
+			assert.Len(t, st.Labels("group", 10), 2)
+
+			// The project's own label of the same name is still found.
+			st.AddLabel("project", proj.ID, gogitlab.Label{Name: "type::bug", Color: "#CC0000"})
+			plan, err = rec.Plan(ctx, client, proj, cfg)
+			require.NoError(t, err)
+			require.Len(t, plan.Diffs, 1)
+			assert.Equal(t, "project_label:type::bug", plan.Diffs[0].Resource)
+		})
+	}
+}
+
 func TestLabels_ProjectPromote(t *testing.T) {
 	ctx := context.Background()
 	srv, client, proj := seededSecurityServer(t)

@@ -134,6 +134,9 @@ func (rt *Router) handleLabels(w http.ResponseWriter, r *http.Request, kind, idO
 			if kind == "group" && r.URL.Query().Get("include_ancestor_groups") != "false" {
 				labels = append(labels, rt.ancestorGroupLabels(ownerID)...)
 			}
+			if kind == "project" {
+				labels = append(labels, rt.inheritedProjectLabels(ownerID, r.URL.Query().Get("include_ancestor_groups") != "false")...)
+			}
 			rt.paginate(w, r, len(labels), func(i int) any { return labels[i] })
 		case http.MethodPost:
 			var body labelBody
@@ -217,6 +220,25 @@ func (rt *Router) ancestorGroupLabels(groupID int64) []gitlab.Label {
 	for ok && g.ParentID != 0 {
 		out = append(out, rt.state.Labels("group", g.ParentID)...)
 		g, ok = rt.state.GetGroup(g.ParentID)
+	}
+	return out
+}
+
+// inheritedProjectLabels returns the group labels GitLab lists for a
+// project. The labels of the project's own group are always there;
+// include_ancestor_groups only adds those of the groups above it.
+func (rt *Router) inheritedProjectLabels(projectID int64, ancestors bool) []gitlab.Label {
+	p, ok := rt.state.GetProject(projectID)
+	if !ok {
+		return nil
+	}
+	g, ok := rt.state.GetGroup(p.PathWithNamespace[:max(strings.LastIndex(p.PathWithNamespace, "/"), 0)])
+	if !ok {
+		return nil
+	}
+	out := rt.state.Labels("group", g.ID)
+	if ancestors {
+		out = append(out, rt.ancestorGroupLabels(g.ID)...)
 	}
 	return out
 }
