@@ -328,7 +328,10 @@ func (r *LabelsReconciler) evaluateProject(ctx context.Context, client gitlab.Gi
 	var diffs []Diff
 	var changes []labelChange
 	for _, l := range labels {
-		if l == nil {
+		// GitLab lists the labels of the project's own group even with
+		// include_ancestor_groups=false. Those belong to the group, so they
+		// must never be reported, promoted or deleted from here.
+		if l == nil || !l.IsProjectLabel {
 			continue
 		}
 		_, shadow := set.byName[l.Name]
