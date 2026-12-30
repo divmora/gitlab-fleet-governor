@@ -178,7 +178,12 @@ func (m *SummaryMetrics) recordOperationLocked(op *OperationResult) {
 		summary.Failed++
 	}
 
-	switch op.Action {
+	action := op.Action
+	if op.Status == governance.StatusFailed {
+		// The change was not made, so it doesn't count as applied.
+		action = ""
+	}
+	switch action {
 	case governance.ActionCreate:
 		summary.Created++
 		m.TotalApplied++

@@ -3,6 +3,7 @@ package governance
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -55,25 +56,59 @@ type labelOwner struct {
 	usage func(name string) (labelUsage, error)
 }
 
-// labelUsage counts the issues and merge requests that carry a label.
+// labelUsage counts the issues and merge requests that carry a label. A
+// count that can't be read has the reason it is unknown instead.
 type labelUsage struct {
-	issues, mergeRequests int64
-	// unknown is set when the count can't be trusted to be zero, for
-	// example when the label name can't be used as a list filter.
-	unknown bool
-	reason  string
+	issues, mergeRequests               int64
+	issuesUnknown, mergeRequestsUnknown string
 }
 
 // unused reports whether the label is known not to be used anywhere.
 func (u labelUsage) unused() bool {
-	return !u.unknown && u.issues == 0 && u.mergeRequests == 0
+	return !u.unknown() && u.issues == 0 && u.mergeRequests == 0
+}
+
+// unknown reports whether either count is missing.
+func (u labelUsage) unknown() bool {
+	return u.issuesUnknown != "" || u.mergeRequestsUnknown != ""
+}
+
+// keptReason says why prune keeps a label that isn't unused.
+func (u labelUsage) keptReason() string {
+	if u.unknown() && u.issues == 0 && u.mergeRequests == 0 {
+		return "not deleted because its usage is unknown"
+	}
+	return "not deleted because it is in use"
 }
 
 func (u labelUsage) String() string {
-	if u.unknown {
-		return "usage unknown (" + u.reason + ")"
+	if u.issuesUnknown != "" && u.issuesUnknown == u.mergeRequestsUnknown {
+		return "usage unknown (" + u.issuesUnknown + ")"
 	}
-	return fmt.Sprintf("%s, %s", plural(u.issues, "issue"), plural(u.mergeRequests, "merge request"))
+	issues, mrs := plural(u.issues, "issue"), plural(u.mergeRequests, "merge request")
+	if u.issuesUnknown != "" {
+		issues = "issues unknown (" + u.issuesUnknown + ")"
+	}
+	if u.mergeRequestsUnknown != "" {
+		mrs = "merge requests unknown (" + u.mergeRequestsUnknown + ")"
+	}
+	return issues + ", " + mrs
+}
+
+// featureCount counts the issues or merge requests of a project that carry
+// a label. GitLab hides the items of a disabled feature: merge requests
+// answer 403, and an empty list would not mean the label is unused, because
+// the items come back when the feature is turned on again. So a disabled
+// or forbidden feature gives a reason instead of a count.
+func featureCount(access gogitlab.AccessControlValue, count func() (int64, error)) (n int64, unknown string, err error) {
+	if access == gogitlab.DisabledAccessControl {
+		return 0, "disabled in this project", nil
+	}
+	n, err = count()
+	if gogitlab.HasStatusCode(err, http.StatusForbidden) {
+		return 0, "GitLab answered 403 Forbidden", nil
+	}
+	return n, "", err
 }
 
 func plural(n int64, word string) string {
@@ -117,23 +152,29 @@ func projectLabelOwner(ctx context.Context, client gitlab.GitLabClient, p *gogit
 		kind: ResourceTypeProject, id: p.ID, path: p.PathWithNamespace,
 		usage: func(name string) (labelUsage, error) {
 			if ok, why := usageFilterable(name); !ok {
-				return labelUsage{unknown: true, reason: why}, nil
+				return labelUsage{issuesUnknown: why, mergeRequestsUnknown: why}, nil
 			}
 			lbl := gogitlab.LabelOptions{name}
-			issues, resp, err := client.Issues().ListProjectIssues(p.ID, &gogitlab.ListProjectIssuesOptions{
-				ListOptions: gogitlab.ListOptions{PerPage: 1}, Labels: &lbl, State: new("all"), Scope: new("all"),
-			}, opt)
+			var u labelUsage
+			var err error
+			u.issues, u.issuesUnknown, err = featureCount(p.IssuesAccessLevel, func() (int64, error) {
+				issues, resp, err := client.Issues().ListProjectIssues(p.ID, &gogitlab.ListProjectIssuesOptions{
+					ListOptions: gogitlab.ListOptions{PerPage: 1}, Labels: &lbl, State: new("all"), Scope: new("all"),
+				}, opt)
+				return countFromResponse(issues, resp), err
+			})
 			if err != nil {
 				return labelUsage{}, fmt.Errorf("failed to count issues with label %q: %w", name, err)
 			}
-			u := labelUsage{issues: countFromResponse(issues, resp)}
-			mrs, resp, err := client.MergeRequests().ListProjectMergeRequests(p.ID, &gogitlab.ListProjectMergeRequestsOptions{
-				ListOptions: gogitlab.ListOptions{PerPage: 1}, Labels: &lbl, State: new("all"), Scope: new("all"),
-			}, opt)
+			u.mergeRequests, u.mergeRequestsUnknown, err = featureCount(p.MergeRequestsAccessLevel, func() (int64, error) {
+				mrs, resp, err := client.MergeRequests().ListProjectMergeRequests(p.ID, &gogitlab.ListProjectMergeRequestsOptions{
+					ListOptions: gogitlab.ListOptions{PerPage: 1}, Labels: &lbl, State: new("all"), Scope: new("all"),
+				}, opt)
+				return countFromResponse(mrs, resp), err
+			})
 			if err != nil {
 				return labelUsage{}, fmt.Errorf("failed to count merge requests with label %q: %w", name, err)
 			}
-			u.mergeRequests = countFromResponse(mrs, resp)
 			return u, nil
 		},
 	}
@@ -145,7 +186,7 @@ func groupLabelOwner(ctx context.Context, client gitlab.GitLabClient, g *gogitla
 		kind: ResourceTypeGroup, id: g.ID, path: g.FullPath,
 		usage: func(name string) (labelUsage, error) {
 			if ok, why := usageFilterable(name); !ok {
-				return labelUsage{unknown: true, reason: why}, nil
+				return labelUsage{issuesUnknown: why, mergeRequestsUnknown: why}, nil
 			}
 			lbl := gogitlab.LabelOptions{name}
 			issues, resp, err := client.Issues().ListGroupIssues(g.ID, &gogitlab.ListGroupIssuesOptions{
@@ -378,7 +419,7 @@ func (r *LabelsReconciler) evaluateProject(ctx context.Context, client gitlab.Gi
 		case mode == config.ProjectLabelsPromote && shadow:
 			details += fmt.Sprintf("; not promoted because the managed label is kept in %s, not in this project's group %s", matched, ns)
 		case mode == config.ProjectLabelsPrune:
-			details += "; not deleted because it is in use"
+			details += "; " + usage.keptReason()
 		}
 		b := NewDiffBuilder()
 		b.AddField("usage", usage.String(), nil, ActionAudit)
@@ -528,7 +569,7 @@ func (r *LabelsReconciler) evaluateGroup(ctx context.Context, client gitlab.GitL
 		}
 		details := reason
 		if prune {
-			details += "; not deleted because it is in use"
+			details += "; " + usage.keptReason()
 		}
 		b := NewDiffBuilder()
 		b.AddField("usage", usage.String(), nil, ActionAudit)

@@ -146,7 +146,7 @@ func executeRun(ctx context.Context, cmd *cobra.Command, flags runFlags) (retErr
 	}
 
 	if result != nil && result.HasErrors() {
-		return fmt.Errorf("governance execution completed with %d error(s)", len(result.Errors)+result.Metrics.TotalFailed)
+		return fmt.Errorf("governance execution completed with %d error(s)", result.ErrorCount())
 	}
 
 	return nil

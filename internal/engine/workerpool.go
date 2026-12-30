@@ -276,6 +276,7 @@ func ExecuteTasks(ctx context.Context, concurrency int, tasks []Task) []error {
 }
 
 // ParallelMap applies a transformation function across items concurrently, preserving result indices.
+// A result returned together with an error is kept, so callers can report what failed.
 func ParallelMap[T any, R any](ctx context.Context, concurrency int, items []T, fn func(ctx context.Context, item T) (R, error)) ([]R, []error) {
 	if len(items) == 0 {
 		return nil, nil
@@ -294,12 +295,12 @@ func ParallelMap[T any, R any](ctx context.Context, concurrency int, items []T, 
 		itemVal := itm
 		if err := pool.Submit(func(taskCtx context.Context) error {
 			res, err := fn(taskCtx, itemVal)
+			results[i] = res
 			if err != nil {
 				errs[i] = err
 				hasError.Store(true)
 				return err
 			}
-			results[i] = res
 			return nil
 		}); err != nil {
 			errs[i] = err
