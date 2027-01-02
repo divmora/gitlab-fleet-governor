@@ -374,4 +374,5 @@ Audit reports can be dispatched automatically to compliance officers, auditors, 
 - **Authentication**: Supports standard `PLAIN` and `LOGIN` authentication mechanisms.
 - **Attachment Packaging**: Generates and attaches the formatted `.xlsx` workbook to a rich multipart MIME message (HTML body + plain text alternative).
 - **Automation CLI**: Configurable via flags (`--smtp-host`, `--smtp-to`, `--smtp-cc`, `--smtp-bcc`, etc.) or standard environment variables (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TO`, `SMTP_CC`, `SMTP_BCC`).
+- **Delivery failures**: If the email can't be sent, `audit` still writes the report and sends the configured [notifications](configuration.md#settingsnotifications) with the SMTP error as their first item, then exits non-zero.
 

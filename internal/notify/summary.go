@@ -320,6 +320,21 @@ func FromAudit(rep *audit.AuditReport, reportPath string) *Summary {
 	return s
 }
 
+// AddEmailFailure records that the audit report could not be emailed. It is
+// critical and comes first, so a channel shows it even when the audit has
+// more than MaxItems critical findings.
+func (s *Summary) AddEmailFailure(err error) {
+	if err == nil {
+		return
+	}
+	s.add(Item{Severity: config.NotifyCritical, Target: "audit report email", Source: "smtp", Message: err.Error()})
+	last := len(s.Items) - 1
+	failure := s.Items[last]
+	copy(s.Items[1:], s.Items[:last])
+	s.Items[0] = failure
+	s.TotalItems = len(s.Items)
+}
+
 // truncateText shortens s to n runes for channels with length limits.
 func truncateText(s string, n int) string {
 	r := []rune(strings.TrimSpace(s))

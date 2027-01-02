@@ -376,29 +376,41 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 		_ = auditreport.ExportAuditReport(reportData, auditreport.FormatTable, cmd.ErrOrStderr())
 	}
 
-	// 8. SMTP Distribution (if configured)
+	// 8. SMTP Distribution (if configured). A failure is returned only after
+	// the notifications are sent, so they can report it (#225).
+	var emailErr error
 	if flags.SMTPHost != "" || flags.SMTPTo != "" || flags.SMTPCc != "" || flags.SMTPBcc != "" {
 		if err := dispatchAuditEmail(ctx, flags, reportData, xlsxBytes, outputFile); err != nil {
 			slog.Error("Failed to dispatch audit report email", "error", err)
-			return fmt.Errorf("smtp dispatch failed: %w", err)
-		}
-		slog.Info("Audit report email successfully dispatched", "to", flags.SMTPTo, "cc", flags.SMTPCc, "bcc", flags.SMTPBcc, "host", flags.SMTPHost)
-		msgRecipients := flags.SMTPTo
-		if flags.SMTPCc != "" {
-			if msgRecipients != "" {
-				msgRecipients += fmt.Sprintf(" (cc: %s)", flags.SMTPCc)
-			} else {
-				msgRecipients = fmt.Sprintf("(cc: %s)", flags.SMTPCc)
+			emailErr = fmt.Errorf("smtp dispatch failed: %w", err)
+		} else {
+			slog.Info("Audit report email successfully dispatched", "to", flags.SMTPTo, "cc", flags.SMTPCc, "bcc", flags.SMTPBcc, "host", flags.SMTPHost)
+			msgRecipients := flags.SMTPTo
+			if flags.SMTPCc != "" {
+				if msgRecipients != "" {
+					msgRecipients += fmt.Sprintf(" (cc: %s)", flags.SMTPCc)
+				} else {
+					msgRecipients = fmt.Sprintf("(cc: %s)", flags.SMTPCc)
+				}
 			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "Audit report successfully emailed to %s via %s\n", msgRecipients, flags.SMTPHost)
 		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "Audit report successfully emailed to %s via %s\n", msgRecipients, flags.SMTPHost)
 	}
 
 	projects = reportData.Summary.TotalProjectsScanned
 	drift = len(reportData.PolicyDriftFindings)
 	auditSummary = notify.FromAudit(reportData, outputFile)
 	auditSummary.Scope = notifyScope(cfg)
-	sendNotifications(ctx, cfg, flags.Notify, auditSummary, notify.Gate{
+	notifyCtx := ctx
+	if emailErr != nil {
+		auditSummary.AddEmailFailure(emailErr)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// --timeout ran out on the email. Each notification has its own
+			// short timeout, so it can still go out.
+			notifyCtx = context.WithoutCancel(ctx)
+		}
+	}
+	sendNotifications(notifyCtx, cfg, flags.Notify, auditSummary, notify.Gate{
 		LicenseKey:  licenseKey,
 		LicenseFile: licenseFile,
 		CRL:         licenseCRL,
@@ -406,8 +418,8 @@ func executeAudit(ctx context.Context, cmd *cobra.Command, flags auditFlags) (re
 		CRLURL:      licenseCRLURL,
 	})
 
-	if instanceErr != nil {
-		return instanceErr
+	if err := errors.Join(instanceErr, emailErr); err != nil {
+		return err
 	}
 
 	if reportData.IsIncomplete() {
