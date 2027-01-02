@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/divmora/gitlab-fleet-governor/internal/config"
+	"github.com/divmora/gitlab-fleet-governor/internal/gitlab"
 	"github.com/divmora/gitlab-fleet-governor/internal/notify"
 )
 
@@ -37,10 +38,7 @@ func sendNotifications(ctx context.Context, cfg *config.PolicyConfig, o notify.O
 		return
 	}
 	if gate.GitLabBaseURL == "" && cfg != nil {
-		gate.GitLabBaseURL = cfg.Settings.GitLab.BaseURL
-		if cfg.IsMultiInstance() {
-			gate.GitLabBaseURL = cfg.Instances[0].BaseURL
-		}
+		gate.GitLabBaseURL = gitlab.BaseURLForRun(cfg)
 	}
 	notify.Send(ctx, newNotifyDispatcher(), n, s, gate)
 }

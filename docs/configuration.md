@@ -241,6 +241,7 @@ settings:
 | `run`: change applied successfully | `changed` (shown as a success) |
 | `audit`: CRITICAL or HIGH finding | `critical` |
 | `audit`: MEDIUM or LOW finding | `warning` |
+| `audit`: the report email could not be sent | `critical`, listed first with the SMTP error |
 | Nothing to report | `info` |
 
 A channel is notified when the overall severity reaches its `min_severity`, so `info` means every run. `changed` is not an issue, but it is delivered like a `warning`: with the default `min_severity: warning` every apply run that changed something is reported, and `critical` limits a channel to failures. Slack, Teams and Google Chat render the same layout, top to bottom:
@@ -262,6 +263,7 @@ SNS and `webhook` receive the full JSON summary (`command`, `mode`, `severity`, 
 > - The policy's webhook URLs can also be [secret references](#secret-references) (Enterprise).
 > - Only `https://` URLs are accepted, redirects are not followed, and URLs are never logged or echoed in errors. `config render` shows them as `<redacted>`.
 > - Each request times out after 5 seconds. A failed notification is logged as a warning and never changes the command's exit code.
+> - For `run` and `audit`, the licence is checked against the GitLab host the command talks to: `settings.gitlab.base_url`, or `GITLAB_BASE_URL` / `CI_API_V4_URL` when the policy doesn't set one.
 > - For SNS, the AWS credentials need `sns:Publish` on the topic. The region is taken from the ARN.
 > - On Lambda, notification targets come only from the function's `GLFG_*` environment variables. `settings.notifications` in any config is ignored there, and an event-supplied config that sets it is rejected (see [lambda.md](lambda.md)).
 

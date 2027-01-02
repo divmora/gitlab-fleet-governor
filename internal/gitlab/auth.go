@@ -55,30 +55,11 @@ func ResolveAuth(cfg *config.GitLabSettingsConfig, lookup ...EnvLookupFunc) (*Re
 	}
 
 	res := &ResolvedAuth{
-		BaseURL:   DefaultGitLabBaseURL,
 		TokenType: TokenTypePrivate,
 	}
 
 	// 1. Resolve Base URL
-	if cfg != nil && cfg.BaseURL != "" && cfg.BaseURL != DefaultGitLabBaseURL {
-		res.BaseURL = cfg.BaseURL
-		res.SourceBaseURL = "config"
-	} else if val, ok := lookupFn("GITLAB_BASE_URL"); ok && strings.TrimSpace(val) != "" {
-		res.BaseURL = strings.TrimSpace(val)
-		res.SourceBaseURL = "GITLAB_BASE_URL"
-	} else if val, ok := lookupFn("CI_API_V4_URL"); ok && strings.TrimSpace(val) != "" {
-		res.BaseURL = strings.TrimSpace(val)
-		res.SourceBaseURL = "CI_API_V4_URL"
-	} else if cfg != nil && cfg.BaseURL != "" {
-		res.BaseURL = cfg.BaseURL
-		res.SourceBaseURL = "config_default"
-	} else {
-		res.BaseURL = DefaultGitLabBaseURL
-		res.SourceBaseURL = "default"
-	}
-
-	// Normalize Base URL (strip trailing slashes)
-	res.BaseURL = strings.TrimRight(res.BaseURL, "/")
+	res.BaseURL, res.SourceBaseURL = resolveBaseURL(cfg, lookupFn)
 
 	// Validate Base URL
 	parsedURL, err := url.ParseRequestURI(res.BaseURL)
@@ -134,6 +115,42 @@ func ResolveAuth(cfg *config.GitLabSettingsConfig, lookup ...EnvLookupFunc) (*Re
 	}
 
 	return res, nil
+}
+
+// resolveBaseURL applies the base URL precedence documented on ResolveAuth
+// and returns the URL, without trailing slashes, and where it came from.
+func resolveBaseURL(cfg *config.GitLabSettingsConfig, lookup EnvLookupFunc) (baseURL, source string) {
+	configured := ""
+	if cfg != nil {
+		configured = cfg.BaseURL
+	}
+	baseURL, source = DefaultGitLabBaseURL, "default"
+	if configured != "" && configured != DefaultGitLabBaseURL {
+		baseURL, source = configured, "config"
+	} else if val, ok := lookup("GITLAB_BASE_URL"); ok && strings.TrimSpace(val) != "" {
+		baseURL, source = strings.TrimSpace(val), "GITLAB_BASE_URL"
+	} else if val, ok := lookup("CI_API_V4_URL"); ok && strings.TrimSpace(val) != "" {
+		baseURL, source = strings.TrimSpace(val), "CI_API_V4_URL"
+	} else if configured != "" {
+		source = "config_default"
+	}
+	return strings.TrimRight(baseURL, "/"), source
+}
+
+// BaseURLForRun returns the GitLab API URL a run of cfg talks to, resolved
+// like NewClientForRun does but without needing a token. Use it for licence
+// checks made outside a client, so they see the same host. For a
+// multi-instance policy it is the first instance's base_url.
+func BaseURLForRun(cfg *config.PolicyConfig, lookup ...EnvLookupFunc) string {
+	if cfg != nil && cfg.IsMultiInstance() {
+		return cfg.Instances[0].BaseURL
+	}
+	var settings *config.GitLabSettingsConfig
+	if cfg != nil {
+		settings = &cfg.Settings.GitLab
+	}
+	baseURL, _ := resolveBaseURL(settings, RunEnvLookup(cfg, lookup...))
+	return baseURL
 }
 
 // NewClientForRun builds the client for one instance of a policy run. For a

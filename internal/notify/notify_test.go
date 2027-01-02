@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -494,4 +495,24 @@ func TestApplyRun_ChangesAreSuccess(t *testing.T) {
 	assert.Contains(t, text, "Result: CHANGES APPLIED")
 	assert.Contains(t, text, `<font color="#2E7D32"><b>CHANGED</b></font> approval_rules · team/a: changes applied`)
 	assert.NotContains(t, text, "WARNING</b>")
+}
+
+func TestAddEmailFailure_ComesFirst(t *testing.T) {
+	rep := &audit.AuditReport{}
+	for i := range notify.MaxItems + 1 {
+		rep.ProtectedBranchFindings = append(rep.ProtectedBranchFindings, audit.ProtectedBranchFinding{
+			ProjectPath: fmt.Sprintf("g/p%d", i), BranchName: "main", Severity: audit.SeverityCritical, Details: "unprotected"})
+	}
+	s := notify.FromAudit(rep, "")
+	s.AddEmailFailure(nil)
+	assert.Equal(t, notify.MaxItems+1, s.TotalItems)
+
+	s.AddEmailFailure(errors.New("smtp dispatch failed: connection refused"))
+	assert.Equal(t, notify.MaxItems+2, s.TotalItems)
+	assert.Equal(t, notify.MaxItems+2, s.Counts[config.NotifyCritical])
+	sent := s.ForChannel(config.NotifyCritical)
+	require.Len(t, sent.Items, notify.MaxItems)
+	assert.Equal(t, "smtp", sent.Items[0].Source)
+	assert.Equal(t, "smtp dispatch failed: connection refused", sent.Items[0].Message)
+	assert.Equal(t, "g/p0", sent.Items[1].Target, "the findings keep their order")
 }
